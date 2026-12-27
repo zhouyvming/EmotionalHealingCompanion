@@ -8,3 +8,5 @@ build
 vite.config.ts.timestamp-*
 .claude/
 /RunEmotionalHealingCompanion.py
+/AGENTS.md
+/CLAUDE.md
