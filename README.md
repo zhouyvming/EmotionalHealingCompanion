@@ -1,36 +1,20 @@
-# 情感疗愈伴侣 (Emotional Healing Companion)
+# 情感疗愈伴侣（Emotional Healing Companion）
 
-基于本地LLM（支持 Ollama、LM Studio、vLLM、llama.cpp）的情感支持聊天机器人。
-项目优先支持本地私有化使用。
-同时支持接入第三方 API 模型。
-只为提供温暖、私密的交流体验。
+面向本地部署的情感支持聊天应用。支持 Ollama、LM Studio、vLLM 和 llama.cpp，也可以接入第三方 OpenAI 兼容 API。
 
-## Agent 分支最新状态（2026-05-31）
+## 会话模式
 
-- 新增会话级 `普通聊天 / Agent` 模式。Agent 模式可自主调用只读信息工具并输出带来源的 Markdown 结果。
-- Agent v1 工具包括：实时联网时间、联网搜索、网页抓取、知识库查询、已上传文件上下文读取。
-- 实时/最新/当前时间类问题优先使用实时联网工具；第三方 API 模型不会再依赖本机系统时间或模型旧知识回答当前时间。
-- 知识库策略为“知识库优先，信息不足再联网”；对微博热搜等实时公共信息，系统会继续执行实时联网检索。
-- 联网搜索已增强为实时查询，支持最近一天/一周/一月范围、来源 URL、发布时间/搜索时间元数据，并对微博热搜榜做结构化榜单抽取。
-- 已开始的会话会锁定首次选择的模型、知识库和聊天模式；刷新页面不会把 Agent 会话切回普通聊天。
-- 普通聊天发送后会立即显示 assistant 头像与跳动点，再执行知识库/联网搜索准备，减少“没反应”的等待感。
-- 设置面板已简化：移除高级采样参数；上下文长度移动到偏好设置，默认 `200000` 字符上下文预算。
-- 已修复侧边栏切换会话时 URL 改变但内容不刷新的问题。
+- **普通聊天**：支持流式回复，按需引用知识库片段或联网搜索结果。
+- **Agent 模式**：可以查询当前时间、天气、网页、知识库和已上传的文件，并在界面中展示工具调用进度和结果来源。天气查询优先在本地解析中国地名，再通过 Open-Meteo 获取实时天气和当日预报。
 
-## 最新状态（2026-05-30）
-
-- README 已完成精简重构，并在技术栈部分加入系统架构图和核心流程图。
-- MySQL 默认连接已标注配置文件 `src/lib/server/db.ts`，并说明可通过 `MYSQL_*` 环境变量覆盖。
-- 第三方 API 配置文案统一为 `Base URL（OpenAI兼容）`。
+开始会话前可选择模型、知识库和会话模式。开始后，会话保留最初的选择，刷新页面也能恢复原有模式。可在「偏好设置」中调整上下文长度，默认 `num_ctx` 为 `200000`。
 
 ## 功能概览
 
-- 多模型聊天：Ollama、本地 OpenAI兼容后端、第三方 OpenAI兼容 API
-- 信息整理 Agent：统一 JSON 工具协议、只读工具调用、步骤时间线、来源整理
 - 流式回复：支持停止响应、重新生成、消息编辑、分支对话
 - 文件解析：支持 `txt/md/csv/doc/docx/pdf/xls/xlsx/pptx`
-- 知识库 RAG：文档上传、切片、Embedding、相似度检索、失败重试
-- 联网搜索：实时搜索、最近时间范围、来源元数据、请求级注入，不写入本地历史
+- 知识库 RAG：上传文档后自动分片、生成向量并支持相似度检索和失败重试
+- 联网搜索：支持近一天、一周和一个月的时间范围，提供结果来源与可用的发布时间，并支持微博热搜结构化查询
 - 用户系统：注册、登录、个人资料、聊天记录、设置同步
 - 安全处理：JWT、密码哈希、API Key 加密、DOMPurify、SSRF/Open Redirect 防护
 
@@ -41,7 +25,7 @@
 | 前端 | SvelteKit 1.x、Svelte 4、Tailwind CSS |
 | 后端 | SvelteKit API routes、Node.js |
 | 数据库 | MySQL 8、mysql2 |
-| 模型 | Ollama、本地/第三方 OpenAI兼容 API |
+| 模型 | Ollama、本地和第三方 OpenAI 兼容 API |
 | 文档解析 | mammoth、pdf-parse、xlsx、word-extractor、jszip |
 | 安全 | bcryptjs、HMAC-SHA256 JWT、AES-256-GCM、DOMPurify |
 
@@ -55,17 +39,17 @@ flowchart LR
   Routes --> Auth["认证与权限<br/>JWT / bcryptjs"]
   Routes --> MySQL["MySQL 8<br/>用户 / 会话 / Provider / 知识库"]
   Routes --> Parser["文件解析<br/>docx / pdf / xlsx / pptx"]
-  Routes --> Providers["第三方 OpenAI兼容代理"]
-  Routes --> LocalProxy["本地 OpenAI兼容代理"]
+  Routes --> Providers["第三方 OpenAI 兼容代理"]
+  Routes --> LocalProxy["本地 OpenAI 兼容代理"]
   Routes --> Ollama["Ollama<br/>聊天模型 / Embedding"]
-  Routes --> Search["联网搜索"]
+  Routes --> Search["联网搜索与天气查询"]
 
   Providers --> ThirdParty["第三方模型服务"]
   LocalProxy --> LocalLLM["LM Studio / vLLM / llama.cpp"]
   Ollama --> LocalModels["本地模型"]
 ```
 
-### 核心流程图
+### 普通聊天流程
 
 ```mermaid
 flowchart TD
@@ -74,16 +58,15 @@ flowchart TD
   Parse -- 否 --> BuildPrompt["组装本次请求 Prompt"]
   ParseFile --> BuildPrompt
 
-  BuildPrompt --> WebSearch{"是否启用联网搜索？"}
-  WebSearch -- 是 --> SearchCtx["注入搜索结果<br/>不写入历史"]
-  WebSearch -- 否 --> Knowledge
-  SearchCtx --> Knowledge{"是否选择知识库？"}
-
-  Knowledge -- 是 --> Rag["Embedding 检索 Top-K 片段<br/>注入知识库上下文"]
-  Knowledge -- 否 --> RouteModel
+  BuildPrompt --> Knowledge{"是否检索到知识库片段？"}
+  Knowledge -- 是 --> Rag["注入知识库上下文"]
+  Knowledge -- 否 --> WebSearch{"是否启用联网搜索？"}
+  WebSearch -- 是 --> SearchCtx["注入搜索结果"]
+  WebSearch -- 否 --> RouteModel
   Rag --> RouteModel{"选择的模型类型"}
+  SearchCtx --> RouteModel
 
-  RouteModel -- Ollama --> OllamaChat["sendPromptOllama"]
+  RouteModel -- Ollama --> OllamaChat["/api/ollama/chat（默认代理）"]
   RouteModel -- 第三方 API --> OpenAIChat["/api/openai-compatible/chat"]
   RouteModel -- 本地兼容后端 --> LocalChat["/api/local-openai/chat"]
 
@@ -97,7 +80,7 @@ flowchart TD
 
 ### 1. 准备环境
 
-- Node.js 18+
+- Node.js 22.3 或更高版本，用于兼容 PDF 解析依赖
 - MySQL 8
 - Ollama，可选但推荐
 
@@ -119,10 +102,12 @@ CREATE DATABASE IF NOT EXISTS webui_chat CHARACTER SET utf8mb4;
 
 应用启动时会自动建表和执行轻量迁移。
 
-### 2. 安装依赖
+### 2. 克隆项目并安装依赖
 
 ```bash
-npm install
+git clone https://github.com/zhouyvming/EmotionalHealingCompanion.git
+cd EmotionalHealingCompanion
+npm ci
 ```
 
 ### 3. 启动开发服务
@@ -131,11 +116,7 @@ npm install
 npm run dev
 ```
 
-打开：
-
-```text
-http://localhost:8080
-```
+打开 [http://localhost:8080](http://localhost:8080)，注册并登录。随后在设置中连接本地模型服务或添加第三方 API 提供商。
 
 ### 4. 可选：准备本地模型
 
@@ -155,21 +136,20 @@ ollama pull nomic-embed-text
 | `MYSQL_USER` | `root` | MySQL 用户 |
 | `MYSQL_PASSWORD` | 空 | MySQL 密码 |
 | `MYSQL_DATABASE` | `webui_chat` | MySQL 数据库 |
-| `JWT_SECRET` | 内置默认值 | JWT 和 API Key 加密密钥，生产环境必须设置 |
+| `OLLAMA_API_BASE_URL` | `http://localhost:11434/api` | 服务端 Ollama 代理及知识库向量服务的上游地址 |
+| `JWT_SECRET` | 内置默认值 | 用于签发 JWT 和派生 API Key 加密密钥，生产环境必须设置 |
+
+可参照 `.env.example`，在启动服务前设置环境变量。部署时使用独立的强随机 `JWT_SECRET`。
 
 ## 模型接入
 
 ### Ollama
 
-默认使用：
+浏览器默认通过同源接口 `/api/ollama` 访问服务端代理。代理连接服务端的 `http://localhost:11434/api`。如果 Ollama 运行在另一台主机，可在启动应用时设置 `OLLAMA_API_BASE_URL`。
 
-```text
-http://localhost:11434/api
-```
+可在设置面板里拉取或删除 Ollama 模型、设置默认模型。
 
-可以在设置面板中修改 Ollama 地址、拉取模型、删除模型、设置默认模型。
-
-### 本地 OpenAI兼容后端
+### 本地 OpenAI 兼容后端
 
 支持 LM Studio、vLLM、llama.cpp server 等本地服务。常用地址：
 
@@ -183,14 +163,14 @@ llama.cpp server: http://localhost:8081/v1
 
 ### 第三方 API
 
-在设置面板中添加 Provider：
+在设置面板中添加提供商并填写以下信息。
 
 - 名称
 - Base URL（OpenAI兼容）
 - API Key
 - 模型列表
 
-前端只保存和提交 `providerId`。API Key 和 Base URL 由服务端按当前用户读取、解密并代理转发，避免浏览器直连第三方服务。
+聊天和模型列表请求通过 `providerId` 指定提供商。服务端校验用户与模型配置，读取并解密 API Key 后转发。选择第三方模型时，发送给模型的对话和相关上下文会传到该提供商。
 
 ## 知识库
 
@@ -207,7 +187,7 @@ ollama pull nomic-embed-text
 3. 系统解析、切片、生成 Embedding
 4. 聊天时选择知识库，相关片段会注入本次请求
 
-知识库上下文只用于本次请求，不写入聊天历史。
+知识库片段和联网搜索结果只用于当前请求。
 
 ## 文件上传
 
@@ -235,7 +215,8 @@ npm run fmt       # Prettier 格式化
 ```text
 src/
   lib/
-    chat/              # Ollama / OpenAI兼容聊天逻辑
+    agent/             # Agent 工具、模型协议和调用流程
+    chat/              # Ollama / OpenAI 兼容聊天逻辑
     client/            # 浏览器端 HTTP、文件解析工具
     components/        # 聊天、设置、布局组件
     server/            # 认证、数据库、Provider、知识库逻辑
@@ -269,4 +250,19 @@ npm run build
 node build
 ```
 
-构建产物位于 `build/`。
+构建产物位于 `build/`。启动后默认访问 [http://localhost:3000](http://localhost:3000)，也可通过 `PORT` 环境变量调整端口。如果把生产环境变量写在本地 `.env` 文件中，可用 `node --env-file=.env build` 启动。
+
+## 本地生成文件
+
+`build/`、`.svelte-kit/` 和 Vite 临时配置是构建或启动时生成的文件。新克隆项目后，可将下列规则写入 `.git/info/exclude`，让生成文件、本地忽略配置和环境变量文件只留在本机。
+
+```gitignore
+/build/
+/.svelte-kit/
+/node_modules/
+/vite.config.ts.timestamp-*
+/.gitignore
+/.env
+/.env.*
+!/.env.example
+```
