@@ -7,3 +7,4 @@ build
 *.local
 vite.config.ts.timestamp-*
 .claude/
+/RunEmotionalHealingCompanion.py
