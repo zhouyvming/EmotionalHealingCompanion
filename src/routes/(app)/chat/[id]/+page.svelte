@@ -18,6 +18,24 @@
 	const abortRef = { value: null as AbortController | null };
 	let abortRefs: AbortController[] = [];
 	let autoScroll = true;
+	let scrollPane: HTMLDivElement | null = null;
+	const BOTTOM_THRESHOLD = 72;
+
+	function handleMessagesScroll() {
+		if (!scrollPane) return;
+		const distance = scrollPane.scrollHeight - scrollPane.scrollTop - scrollPane.clientHeight;
+		autoScroll = distance <= BOTTOM_THRESHOLD;
+	}
+
+	function scrollMessagesToBottom(behavior: ScrollBehavior = "auto") {
+		if (!scrollPane) return;
+		scrollPane.scrollTo({ top: scrollPane.scrollHeight, behavior });
+	}
+
+	function handleJumpToBottom() {
+		autoScroll = true;
+		scrollMessagesToBottom("smooth");
+	}
 
 	let selectedModels = [""];
 	let agentMode = browser && localStorage.getItem("chatMode") === "agent";
@@ -146,6 +164,9 @@
 			if (chat) {
 				loadedChatId = id;
 				loaded = true;
+				await tick();
+				scrollMessagesToBottom();
+				requestAnimationFrame(() => scrollMessagesToBottom());
 			} else {
 				await goto("/");
 			}
@@ -194,54 +215,56 @@
 	};
 </script>
 
-<svelte:window
-	on:scroll={() => {
-		autoScroll = window.innerHeight + window.scrollY >= document.body.offsetHeight - 40;
-	}}
-/>
-
 {#if loaded}
-	<Navbar {title} sidebarOpen={$sidebarOpen} showActions={true} />
-	<div class="ui-page flex w-full min-w-0 flex-1 justify-center {$sidebarOpen ? 'ml-[260px]' : ''} pt-12">
-		<div class="flex w-full max-w-4xl flex-col justify-between py-2.5">
-			<div class="flex-1 overflow-y-auto">
-				<Messages
-					bind:selectedModels
-					bind:history
-					bind:messages
-					bind:autoScroll
+	<div
+		class="ui-page flex h-dvh min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden {$sidebarOpen
+			? 'ml-[260px]'
+			: ''}"
+	>
+		<Navbar {title} showActions={true} {agentMode} />
+		<div
+			bind:this={scrollPane}
+			on:scroll={handleMessagesScroll}
+			class="min-h-0 flex-1 overflow-y-auto"
+		>
+			<Messages
+				bind:selectedModels
+				bind:history
+				bind:messages
+				bind:autoScroll
+				bind:prompt
+				bind:uploadingFiles
+				bind:kbId
+				bind:agentMode
+				submitPrompt={wrappedSubmit}
+				regenerateResponse={wrappedRegenerate}
+				editMessage={wrappedEdit}
+				deleteMessage={wrappedDelete}
+				scrollToBottom={scrollMessagesToBottom}
+				onBranchNavigate={async () => {
+					if (!$settings.privacyMode && $db) {
+						await $db.updateChatById($chatId, { messages, history });
+					}
+				}}
+			/>
+		</div>
+
+		{#if messages.length > 0}
+			<div class="ui-composer-fade relative z-10 flex-shrink-0 pt-2">
+				<MessageInput
 					bind:prompt
+					bind:autoScroll
+					{messages}
+					bind:selectedModels
 					bind:uploadingFiles
 					bind:kbId
 					bind:agentMode
 					submitPrompt={wrappedSubmit}
-					regenerateResponse={wrappedRegenerate}
-					editMessage={wrappedEdit}
-					deleteMessage={wrappedDelete}
-					onBranchNavigate={async () => {
-						if (!$settings.privacyMode && $db) {
-							await $db.updateChatById($chatId, { messages, history });
-						}
-					}}
+					onScrollToBottom={handleJumpToBottom}
+					{stopResponse}
 				/>
 			</div>
-
-			{#if messages.length > 0}
-				<div class="px-3 pb-3 md:px-0">
-					<MessageInput
-						bind:prompt
-						bind:autoScroll
-						{messages}
-						bind:selectedModels
-						bind:uploadingFiles
-						bind:kbId
-						bind:agentMode
-						submitPrompt={wrappedSubmit}
-						{stopResponse}
-					/>
-				</div>
-			{/if}
-		</div>
+		{/if}
 	</div>
 {:else}
 	<div class="ui-page flex w-full min-w-0 flex-1 items-center justify-center">

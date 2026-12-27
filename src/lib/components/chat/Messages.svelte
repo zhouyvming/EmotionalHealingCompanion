@@ -107,6 +107,7 @@
 	export let editMessage: Function = async () => {};
 	export let deleteMessage: Function = async () => {};
 	export let kbId = "";
+	export let scrollToBottom: (behavior?: ScrollBehavior) => void = () => {};
 	let editingMessageId: string | null = null;
 	let editContent = "";
 	let currentTtsAudio: TtsPlayback | null = null;
@@ -312,7 +313,7 @@
 		await tick();
 		await onBranchNavigate();
 		setTimeout(() => {
-			window.scrollTo({ top: document.body.scrollHeight });
+			scrollToBottom();
 		}, 100);
 	};
 
@@ -339,7 +340,7 @@
 		await tick();
 		await onBranchNavigate();
 		setTimeout(() => {
-			window.scrollTo({ top: document.body.scrollHeight });
+			scrollToBottom();
 		}, 100);
 	};
 
@@ -357,10 +358,6 @@
 		return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(
 			d.getHours()
 		)}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-	};
-
-	const scrollToBottom = () => {
-		window.scrollTo({ top: document.body.scrollHeight });
 	};
 
 	onDestroy(() => {
@@ -412,10 +409,48 @@
 		}
 		target.value = "";
 	}
+
+	const stepStatusLabel = (status: string) => {
+		if (status === "running") return "进行中";
+		if (status === "done") return "已完成";
+		if (status === "error") return "失败";
+		if (status === "pending") return "等待中";
+		return status;
+	};
+
+	const traceStatusLabel = (message: any) => {
+		const steps: any[] = message.agentTrace || [];
+		const running = steps.find((step) => step.status === "running");
+		if (running) return `正在执行：${running.title}`;
+		const pending = steps.find((step) => step.status === "pending");
+		if (pending) return pending.title;
+		const errors = steps.filter((step) => step.status === "error").length;
+		if (errors > 0) return `有 ${errors} 个步骤失败`;
+		return "已完成全部步骤";
+	};
+
+	const streamingStatusLabel = (message: any) => {
+		const running = (message.agentTrace || []).find((step: any) => step.status === "running");
+		return running ? `正在执行：${running.title}` : "正在生成回复…";
+	};
+
+	const displayModel = (message: any) => {
+		const model = message.model || selectedModels?.[0] || "未知";
+		return String(model).replace(/\s*·\s*Agent\s*$/i, "");
+	};
+
+	const siblingInfo = (message: any) => {
+		if (!message.parentId) return null;
+		const ids: string[] = history.messages[message.parentId]?.childrenIds || [];
+		if (ids.length <= 1) return null;
+		const index = ids.indexOf(message.id);
+		if (index < 0) return null;
+		return { index, total: ids.length };
+	};
 </script>
 
 {#if messages.length === 0}
-	<div class="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-2xl flex-col items-center justify-center px-1 py-10">
+	<div class="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center px-1 py-10">
 		<!-- 品牌与问候 -->
 		<div class="mb-7 flex flex-col items-center text-center">
 			<BrandMark size={52} className="mb-4 shadow-soft" />
@@ -649,192 +684,330 @@
 		</div>
 	</div>
 {:else}
-	<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-4 md:px-6">
+	<div class="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pb-8 pt-6 sm:px-6">
 		{#each messages as message}
-			<div class="flex flex-col">
-				{#if message.role === "user"}
-					<div class="flex flex-col items-start mb-4">
-						<div class="flex justify-start items-start gap-3">
-							{#if $user?.avatar}
-								<img
-									src={$user.avatar}
-									alt="用户"
-									class="h-9 w-9 rounded-full object-cover ring-2 ring-white shadow-soft dark:ring-gray-800"
-								/>
-							{:else}
-								<img
-									src="/user.png"
-									alt="用户"
-									class="h-9 w-9 rounded-full ring-2 ring-white shadow-soft dark:ring-gray-800"
-								/>
-							{/if}
-							<div
-								class="w-fit max-w-[82%] rounded-2xl rounded-tl-md border border-rose-100/70 bg-rose-50/80 px-4 py-2.5 text-gray-800 shadow-soft [&_p]:m-0 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-50 dark:shadow-none"
-							>
-								{#if message.images?.length}
-									<div class="flex flex-wrap gap-1 mb-1">
-										{#each message.images as img}
-											<img src={img} alt="上传图片" class="max-h-48 rounded-xl object-cover" />
-										{/each}
-									</div>
-								{/if}
-								{#if message.files?.length}
-									<div class="flex flex-wrap gap-1 mb-1">
-										{#each message.files as file}
-											<div class="flex items-center gap-1.5 bg-white/20 rounded-md px-2 py-1">
-												<svg
-													xmlns="http://www.w3.org/2000/svg"
-													class="w-3.5 h-3.5 flex-shrink-0"
-													viewBox="0 0 20 20"
-													fill="currentColor"
-													><path
-														fill-rule="evenodd"
-														d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z"
-														clip-rule="evenodd"
-													/></svg
-												>
-												<span class="text-xs truncate max-w-[120px]">{file.name}</span>
-											</div>
-										{/each}
-									</div>
-								{/if}
-								{#if editingMessageId === message.id}
-									<textarea
-										class="w-full min-w-[200px] bg-white/10 rounded-md p-2 text-sm outline-none resize-none"
-										rows="3"
-										bind:value={editContent}
-									/>
-									<div class="flex gap-2 mt-1.5 justify-end">
-										<button
-											class="text-xs px-2 py-0.5 bg-white/20 hover:bg-white/30 rounded transition"
-											on:click={() => {
-												editingMessageId = null;
-											}}>取消</button
-										>
-										<button
-											class="text-xs px-2 py-0.5 bg-white/30 hover:bg-white/40 rounded transition"
-											on:click={async () => {
-												if (editContent.trim()) {
-													await editMessage(message.id, editContent.trim());
-													editingMessageId = null;
-												}
-											}}>保存</button
-										>
-									</div>
-								{:else}
-									{@html sanitizeHtml(marked(message.content))}
-								{/if}
+			{@const isAgent = Boolean(message.agentTrace?.length || message.model?.includes("· Agent"))}
+			{@const sib = siblingInfo(message)}
+			{#if message.role === "user"}
+				<div class="group flex flex-col items-end gap-1.5">
+					<div
+						class="chat-user w-fit max-w-[88%] rounded-3xl rounded-br-md bg-rose-100/80 px-4 py-2.5 text-[0.9375rem] leading-relaxed text-gray-800 shadow-soft dark:bg-rose-500/15 dark:text-rose-50 dark:shadow-none sm:max-w-[78%]"
+					>
+						{#if message.images?.length}
+							<div class="mb-2 flex flex-wrap gap-1.5">
+								{#each message.images as img}
+									<img src={img} alt="上传图片" class="max-h-56 rounded-2xl object-cover" />
+								{/each}
 							</div>
-						</div>
-						<div class="flex justify-start items-center gap-3">
-							<div class="w-9" />
-							<div class="flex items-center gap-1">
-								{#if message.timestamp}
-									<span class="text-xs text-gray-400 dark:text-gray-500"
-										>{formatTime(message.timestamp)}</span
-									>
-								{/if}
-								{#if !message.error}
-									<button
-										class="flex h-8 w-8 items-center justify-center rounded-xl text-xs text-gray-400 transition hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-gray-800 dark:hover:text-rose-400"
-										on:click={() => {
-											editingMessageId = message.id;
-											editContent = message.content;
-										}}
-										title="编辑消息"
+						{/if}
+						{#if message.files?.length}
+							<div class="mb-2 flex flex-wrap gap-1.5">
+								{#each message.files as file}
+									<div
+										class="flex items-center gap-1.5 rounded-full border border-rose-100/70 bg-white/60 px-2.5 py-1 text-xs text-rose-800 dark:border-rose-500/20 dark:bg-white/5 dark:text-rose-100"
 									>
 										<svg
 											xmlns="http://www.w3.org/2000/svg"
-											class="h-3.5 w-3.5"
+											class="h-3.5 w-3.5 flex-shrink-0"
 											viewBox="0 0 20 20"
 											fill="currentColor"
-										>
-											<path
-												d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"
-											/>
-										</svg>
-									</button>
-									<button
-										class="flex h-8 w-8 items-center justify-center rounded-xl text-xs text-gray-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/30"
-										on:click={async () => {
-											await deleteMessage(message.id);
-											toast.success("消息已删除");
-										}}
-										title="删除消息"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											class="h-3.5 w-3.5"
-											viewBox="0 0 20 20"
-											fill="currentColor"
-										>
-											<path
+											><path
 												fill-rule="evenodd"
-												d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+												d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z"
 												clip-rule="evenodd"
-											/>
-										</svg>
-									</button>
-								{/if}
+											/></svg
+										>
+										<span class="max-w-[160px] truncate">{file.name}</span>
+									</div>
+								{/each}
 							</div>
-						</div>
+						{/if}
+						{#if editingMessageId === message.id}
+							<textarea
+								class="w-full min-w-[220px] resize-none rounded-xl bg-white/70 p-2.5 text-sm text-gray-800 outline-none ring-1 ring-rose-200/70 dark:bg-gray-900/60 dark:text-gray-100 dark:ring-gray-700"
+								rows="3"
+								bind:value={editContent}
+							/>
+							<div class="mt-2 flex justify-end gap-2">
+								<button
+									class="rounded-lg px-2.5 py-1 text-xs text-gray-500 transition hover:bg-white/70 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+									on:click={() => {
+										editingMessageId = null;
+									}}>取消</button
+								>
+								<button
+									class="rounded-lg bg-rose-500 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-rose-600"
+									on:click={async () => {
+										if (editContent.trim()) {
+											await editMessage(message.id, editContent.trim());
+											editingMessageId = null;
+										}
+									}}>保存</button
+								>
+							</div>
+						{:else}
+							{@html sanitizeHtml(marked(message.content))}
+						{/if}
 					</div>
-				{:else}
-					<div class="flex flex-col">
-						<div class="flex justify-start items-start gap-3 mb-2">
-							{#if $user?.system_avatar}
-								<img
-									src={$user.system_avatar}
-									alt="小愈"
-									class="h-9 w-9 rounded-full object-cover ring-2 ring-white shadow-soft dark:ring-gray-800"
-								/>
-							{:else}
-								<img
-									src="/systemtouxiang2.png"
-									alt="小愈"
-									class="h-9 w-9 rounded-full ring-2 ring-white shadow-soft dark:ring-gray-800"
-								/>
-							{/if}
-							<div
-								class="max-w-[82%] break-words rounded-2xl rounded-tl-md border border-gray-200/70 bg-white px-4 py-3 shadow-soft chat-assistant dark:border-gray-800 dark:bg-gray-900 dark:shadow-none"
+					<div
+						class="flex items-center gap-1 pr-1 text-[11px] text-gray-400 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:text-gray-500"
+					>
+						{#if message.timestamp}
+							<span class="px-1">{formatTime(message.timestamp)}</span>
+						{/if}
+						{#if !message.error}
+							<button
+								class="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-gray-800 dark:hover:text-rose-300"
+								on:click={() => {
+									editingMessageId = message.id;
+									editContent = message.content;
+								}}
+								title="编辑消息"
+								aria-label="编辑消息"
 							>
-								{#if message.agentTrace?.length}
-									<details
-										class="mb-3 rounded-xl border border-rose-100/80 bg-rose-50/60 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-950/60"
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									class="h-3.5 w-3.5"
+									viewBox="0 0 20 20"
+									fill="currentColor"
+								>
+									<path
+										d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"
+									/>
+								</svg>
+							</button>
+							<button
+								class="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/30"
+								on:click={async () => {
+									await deleteMessage(message.id);
+									toast.success("消息已删除");
+								}}
+								title="删除消息"
+								aria-label="删除消息"
+							>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									class="h-3.5 w-3.5"
+									viewBox="0 0 20 20"
+									fill="currentColor"
+								>
+									<path
+										fill-rule="evenodd"
+										d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+										clip-rule="evenodd"
+									/>
+								</svg>
+							</button>
+						{/if}
+					</div>
+				</div>
+			{:else}
+				<div class="group flex items-start gap-3">
+					<div
+						class="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-rose-100/80 shadow-soft dark:ring-gray-800 dark:shadow-none"
+					>
+						{#if $user?.system_avatar}
+							<img
+								src={$user.system_avatar}
+								alt={$settings.systemName || "小愈"}
+								class="h-full w-full object-cover"
+							/>
+						{:else}
+							<BrandMark size={32} />
+						{/if}
+					</div>
+
+					<div class="min-w-0 flex-1">
+						<div class="mb-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+							<span class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+								{$settings.systemName || "小愈"}
+							</span>
+							{#if isAgent}
+								<span
+									class="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600 ring-1 ring-rose-100/80 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-0"
+								>
+									Agent
+								</span>
+							{/if}
+							<span
+								class="max-w-[55%] truncate text-[11px] text-gray-400 dark:text-gray-500"
+								title={displayModel(message)}
+							>
+								{displayModel(message)}
+							</span>
+						</div>
+
+						{#if message.agentTrace?.length}
+							{@const doneCount = message.agentTrace.filter((step) => step.status === "done").length}
+							{@const hasError = message.agentTrace.some((step) => step.status === "error")}
+							{@const isRunning = message.agentTrace.some(
+								(step) => step.status === "running" || step.status === "pending"
+							)}
+							<details
+								class="group/trace mb-3 overflow-hidden rounded-2xl border border-rose-100/70 bg-white/65 shadow-soft backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/50 dark:shadow-none"
+								open={message.id === streamingMessage?.id}
+							>
+								<summary
+									class="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-2.5 text-xs [&::-webkit-details-marker]:hidden"
+								>
+									{#if isRunning}
+										<span
+											class="h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-rose-200 border-t-rose-500 dark:border-rose-500/30 dark:border-t-rose-300"
+										/>
+									{:else if hasError}
+										<span
+											class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-red-100 text-red-500 dark:bg-red-900/40 dark:text-red-300"
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												viewBox="0 0 20 20"
+												fill="currentColor"
+												class="h-3 w-3"
+											>
+												<path
+													fill-rule="evenodd"
+													d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z"
+													clip-rule="evenodd"
+												/>
+											</svg>
+										</span>
+									{:else}
+										<span
+											class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-sage-100 text-sage-600 dark:bg-sage-500/20 dark:text-sage-300"
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												viewBox="0 0 20 20"
+												fill="currentColor"
+												class="h-3 w-3"
+											>
+												<path
+													fill-rule="evenodd"
+													d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+													clip-rule="evenodd"
+												/>
+											</svg>
+										</span>
+									{/if}
+									<span class="flex-shrink-0 font-medium text-gray-700 dark:text-gray-200">
+										Agent 执行过程
+									</span>
+									<span class="flex-shrink-0 rounded-full bg-gray-100/80 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+										{doneCount}/{message.agentTrace.length}
+									</span>
+									<span
+										class="min-w-0 flex-1 truncate text-gray-400 dark:text-gray-500"
+										title={traceStatusLabel(message)}
 									>
-										<summary class="cursor-pointer select-none text-gray-600 dark:text-gray-300">
-											Agent 步骤（{message.agentTrace.length}）
-										</summary>
-										<div class="mt-2 space-y-2">
-											{#each message.agentTrace as step}
-												<div class="border-l-2 border-rose-300 dark:border-rose-700 pl-2">
-													<div class="flex items-center gap-2 flex-wrap">
+										{traceStatusLabel(message)}
+									</span>
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										viewBox="0 0 20 20"
+										fill="currentColor"
+										class="h-4 w-4 flex-shrink-0 text-gray-400 transition-transform group-open/trace:rotate-180"
+									>
+										<path
+											fill-rule="evenodd"
+											d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+											clip-rule="evenodd"
+										/>
+									</svg>
+								</summary>
+								<div class="border-t border-rose-100/60 px-3.5 py-3 dark:border-gray-800">
+									<div
+										class="relative space-y-3 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-rose-100 dark:before:bg-gray-800"
+									>
+										{#each message.agentTrace as step}
+											<div class="relative flex gap-3">
+												<span
+													class="relative z-10 mt-0.5 flex h-[15px] w-[15px] flex-shrink-0 items-center justify-center rounded-full ring-4 ring-[var(--ui-canvas)]"
+												>
+													{#if step.status === "running"}
 														<span
-															class="font-medium {step.status === 'error'
-																? 'text-red-500'
+															class="h-[11px] w-[11px] animate-spin rounded-full border-2 border-rose-200 border-t-rose-500 dark:border-rose-500/30 dark:border-t-rose-300"
+														/>
+													{:else if step.status === "done"}
+														<span
+															class="flex h-[11px] w-[11px] items-center justify-center rounded-full bg-sage-500 text-white dark:bg-sage-400"
+														>
+															<svg
+																xmlns="http://www.w3.org/2000/svg"
+																viewBox="0 0 20 20"
+																fill="currentColor"
+																class="h-2 w-2"
+															>
+																<path
+																	fill-rule="evenodd"
+																	d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+																	clip-rule="evenodd"
+																/>
+															</svg>
+														</span>
+													{:else if step.status === "error"}
+														<span
+															class="flex h-[11px] w-[11px] items-center justify-center rounded-full bg-red-500 text-white"
+														>
+															<svg
+																xmlns="http://www.w3.org/2000/svg"
+																viewBox="0 0 20 20"
+																fill="currentColor"
+																class="h-2 w-2"
+															>
+																<path
+																	d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"
+																/>
+															</svg>
+														</span>
+													{:else}
+														<span class="h-[11px] w-[11px] rounded-full bg-gray-300 dark:bg-gray-600" />
+													{/if}
+												</span>
+												<div class="min-w-0 flex-1 pb-0.5">
+													<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+														<span
+															class="text-xs font-medium {step.status === 'error'
+																? 'text-red-500 dark:text-red-400'
 																: step.status === 'running'
-																? 'text-rose-500'
+																? 'text-rose-600 dark:text-rose-300'
 																: 'text-gray-700 dark:text-gray-200'}"
 														>
 															{step.title}
 														</span>
-														<span class="text-[10px] text-gray-400">{step.status}</span>
+														<span
+															class="rounded-full px-1.5 py-0.5 text-[10px] {step.status === 'error'
+																? 'bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-300'
+																: step.status === 'running'
+																? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'
+																: step.status === 'done'
+																? 'bg-sage-50 text-sage-600 dark:bg-sage-500/15 dark:text-sage-300'
+																: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}"
+														>
+															{stepStatusLabel(step.status)}
+														</span>
 													</div>
 													{#if step.summary}
-														<p class="mt-0.5 text-gray-500 dark:text-gray-400">{step.summary}</p>
+														<p
+															class="mt-1 whitespace-pre-line break-words text-xs leading-relaxed text-gray-500 dark:text-gray-400"
+														>
+															{step.summary}
+														</p>
 													{/if}
 													{#if step.sources?.length}
-														<div class="mt-1 flex flex-wrap gap-1">
+														<div class="mt-1.5 flex flex-wrap gap-1.5">
 															{#each step.sources as source}
 																{#if source.url}
 																	<a
-																		class="text-rose-500 hover:underline"
+																		class="inline-flex max-w-full items-center gap-1 rounded-full border border-rose-100/80 bg-white/80 px-2 py-0.5 text-[11px] text-rose-600 no-underline transition hover:border-rose-200 hover:text-rose-700 dark:border-gray-700 dark:bg-gray-800/70 dark:text-rose-300"
 																		href={source.url}
 																		target="_blank"
-																		rel="noreferrer">{source.title}</a
+																		rel="noreferrer"
 																	>
+																		<span class="truncate">{source.title}</span>
+																	</a>
 																{:else}
-																	<span class="text-gray-500 dark:text-gray-400"
+																	<span
+																		class="inline-flex max-w-full items-center rounded-full bg-gray-100/80 px-2 py-0.5 text-[11px] text-gray-500 dark:bg-gray-800 dark:text-gray-400"
 																		>{source.title}</span
 																	>
 																{/if}
@@ -842,112 +1015,53 @@
 														</div>
 													{/if}
 												</div>
-											{/each}
-										</div>
-									</details>
-								{/if}
-								{#if message.error}
-									<div class="text-red-500 dark:text-red-400 text-sm">
-										{@html sanitizeHtml(marked(message.content))}
+											</div>
+										{/each}
 									</div>
-								{:else}
-									{@html sanitizeHtml(marked(message.content || " "))}
-								{/if}
+								</div>
+							</details>
+						{/if}
+
+						{#if message.error}
+							<div class="chat-assistant break-words text-sm text-red-500 dark:text-red-400">
+								{@html sanitizeHtml(marked(message.content))}
 							</div>
-						</div>
+						{:else}
+							<div
+								class="chat-assistant break-words text-[0.9375rem] text-gray-800 dark:text-gray-100"
+							>
+								{@html sanitizeHtml(marked(message.content || " "))}
+							</div>
+						{/if}
+
 						{#if message.id === streamingMessage?.id && !message.done && !message.error}
-							<div class="flex justify-start items-center gap-3 mb-2">
-								<div class="w-9" />
-								<div class="flex items-center gap-1">
+							<div class="mt-2.5 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+								<span class="flex items-center gap-1">
 									<span
-										class="inline-block w-1.5 h-1.5 bg-rose-400 rounded-full animate-bounce"
+										class="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-rose-400"
 										style="animation-delay: 0ms"
 									/>
 									<span
-										class="inline-block w-1.5 h-1.5 bg-rose-400 rounded-full animate-bounce"
+										class="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-rose-400"
 										style="animation-delay: 150ms"
 									/>
 									<span
-										class="inline-block w-1.5 h-1.5 bg-rose-400 rounded-full animate-bounce"
+										class="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-rose-400"
 										style="animation-delay: 300ms"
 									/>
-								</div>
+								</span>
+								<span>{streamingStatusLabel(message)}</span>
 							</div>
 						{/if}
-						<div class="flex justify-start items-center gap-3">
-							<div class="w-9" />
-							<div class="flex gap-2 items-center flex-wrap">
-								<span class="text-xs text-gray-500 dark:text-gray-400"
-									>{message.model || selectedModels?.[0] || "未知"}</span
-								>
-								{#if kbId && (message.agentTrace?.length || message.model?.includes("· Agent"))}
-									<KnowledgeBaseSelector selectedKbId={kbId} disabled={true} />
-								{/if}
-								<button
-									class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-									on:click={() => handleCopy(message.content)}
-								>
-									<svg
-										xmlns="http://www.w3.org/2000/svg"
-										class="h-4 w-4"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										><path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"
-										/></svg
-									>
-									复制
-								</button>
-								<button
-									class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs {speakingMessageId ===
-									message.id
-										? 'text-rose-500 dark:text-rose-400'
-										: 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'} hover:bg-gray-100 dark:hover:bg-gray-800"
-									on:click={() => speakMessage(message)}
-									aria-label={speakingMessageId === message.id ? "停止朗读" : "朗读"}
-									title={speakingMessageId === message.id ? "停止朗读" : "朗读"}
-								>
-									<svg
-										xmlns="http://www.w3.org/2000/svg"
-										class="h-4 w-4"
-										viewBox="0 0 20 20"
-										fill="currentColor"
-									>
-										<path
-											fill-rule="evenodd"
-											d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
-											clip-rule="evenodd"
-										/>
-									</svg>
-									{speakingMessageId === message.id ? "停止" : "朗读"}
-								</button>
-								<button
-									class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-									on:click={() => handleCopyMarkdown(message)}
-								>
-									<svg
-										xmlns="http://www.w3.org/2000/svg"
-										class="h-4 w-4"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										><path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M4 6h16M4 12h16m-7 6h7"
-										/></svg
-									>
-									MD
-								</button>
-								{#if message.done && !message.error}
+
+						{#if (message.done || message.error) && !(message.id === streamingMessage?.id && !message.done)}
+							<div
+								class="mt-2 flex flex-wrap items-center gap-0.5 text-gray-400 transition sm:opacity-70 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:text-gray-500"
+							>
+								{#if message.content}
 									<button
-										class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-										on:click={() => regenerateResponse()}
+										class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+										on:click={() => handleCopy(message.content)}
 									>
 										<svg
 											xmlns="http://www.w3.org/2000/svg"
@@ -959,52 +1073,130 @@
 												stroke-linecap="round"
 												stroke-linejoin="round"
 												stroke-width="2"
-												d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+												d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"
 											/></svg
 										>
-										重新生成
+										复制
 									</button>
+									<button
+										class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs {speakingMessageId ===
+										message.id
+											? 'text-rose-500 dark:text-rose-400'
+											: 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'} transition hover:bg-gray-100 dark:hover:bg-gray-800"
+										on:click={() => speakMessage(message)}
+										aria-label={speakingMessageId === message.id ? "停止朗读" : "朗读"}
+										title={speakingMessageId === message.id ? "停止朗读" : "朗读"}
+									>
+										<svg
+											xmlns="http://www.w3.org/2000/svg"
+											class="h-4 w-4"
+											viewBox="0 0 20 20"
+											fill="currentColor"
+										>
+											<path
+												fill-rule="evenodd"
+												d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
+												clip-rule="evenodd"
+											/>
+										</svg>
+										{speakingMessageId === message.id ? "停止" : "朗读"}
+									</button>
+									<button
+										class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+										on:click={() => handleCopyMarkdown(message)}
+										title="复制 Markdown"
+									>
+										<svg
+											xmlns="http://www.w3.org/2000/svg"
+											class="h-4 w-4"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											><path
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												stroke-width="2"
+												d="M4 6h16M4 12h16m-7 6h7"
+											/></svg
+										>
+										MD
+									</button>
+									{#if message.done && !message.error}
+										<button
+											class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+											on:click={() => regenerateResponse()}
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												class="h-4 w-4"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												><path
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													stroke-width="2"
+													d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+												/></svg
+											>
+											重新生成
+										</button>
+									{/if}
 								{/if}
-								{#if message.done && !message.error && message.parentId && history.messages[message.parentId]?.childrenIds?.length > 1}
-									<button
-										class="flex h-8 w-8 items-center justify-center rounded-md text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-										on:click={() => showPreviousMessage(message)}
-										title="上一个回复"
+								{#if sib && message.done && !message.error}
+									<div
+										class="ml-1 inline-flex items-center rounded-lg bg-gray-100/70 p-0.5 text-xs dark:bg-gray-800/80"
 									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											class="h-4 w-4"
-											viewBox="0 0 20 20"
-											fill="currentColor"
-											><path
-												fill-rule="evenodd"
-												d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z"
-												clip-rule="evenodd"
-											/></svg
+										<button
+											class="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition hover:bg-white hover:text-gray-700 disabled:opacity-30 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+											on:click={() => showPreviousMessage(message)}
+											disabled={sib.index <= 0}
+											title="上一个回复"
+											aria-label="上一个回复"
 										>
-									</button>
-									<button
-										class="flex h-8 w-8 items-center justify-center rounded-md text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-										on:click={() => showNextMessage(message)}
-										title="下一个回复"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											class="h-4 w-4"
-											viewBox="0 0 20 20"
-											fill="currentColor"
-											><path
-												fill-rule="evenodd"
-												d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z"
-												clip-rule="evenodd"
-											/></svg
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												class="h-4 w-4"
+												viewBox="0 0 20 20"
+												fill="currentColor"
+												><path
+													fill-rule="evenodd"
+													d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z"
+													clip-rule="evenodd"
+												/></svg
+											>
+										</button>
+										<span class="px-1 text-[11px] text-gray-500 dark:text-gray-400"
+											>{sib.index + 1}/{sib.total}</span
 										>
-									</button>
+										<button
+											class="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition hover:bg-white hover:text-gray-700 disabled:opacity-30 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+											on:click={() => showNextMessage(message)}
+											disabled={sib.index >= sib.total - 1}
+											title="下一个回复"
+											aria-label="下一个回复"
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												class="h-4 w-4"
+												viewBox="0 0 20 20"
+												fill="currentColor"
+												><path
+													fill-rule="evenodd"
+													d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z"
+													clip-rule="evenodd"
+												/></svg
+											>
+										</button>
+									</div>
+								{/if}
+								{#if kbId && isAgent}
+									<KnowledgeBaseSelector selectedKbId={kbId} disabled={true} />
 								{/if}
 								{#if message.done && message.info}
 									<button
 										id="info-{message.id}"
-										class="text-xs text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 flex items-center gap-1"
+										class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-300"
 									>
 										{Math.round(
 											((message.info.eval_count ?? 0) / (message.info.eval_duration / 1000000000)) *
@@ -1013,15 +1205,15 @@
 									</button>
 								{/if}
 								{#if message.timestamp}
-									<span class="text-xs text-gray-400 dark:text-gray-500 ml-1"
-										>{formatTime(message.timestamp)}</span
-									>
+									<span class="ml-auto hidden pl-2 text-[11px] text-gray-400 dark:text-gray-500 sm:inline">
+										{formatTime(message.timestamp)}
+									</span>
 								{/if}
 							</div>
-						</div>
+						{/if}
 					</div>
-				{/if}
-			</div>
+				</div>
+			{/if}
 		{/each}
 	</div>
 {/if}

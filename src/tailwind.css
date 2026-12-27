@@ -242,4 +242,39 @@
 	.chat-assistant strong {
 		@apply font-semibold text-gray-900 dark:text-gray-50;
 	}
+
+	/* 用户消息的紧凑 Markdown 排版 */
+	.chat-user p {
+		margin: 0;
+	}
+
+	.chat-user p + p {
+		margin-top: 0.5em;
+	}
+
+	.chat-user a {
+		@apply underline underline-offset-2;
+	}
+
+	.chat-user ul,
+	.chat-user ol {
+		margin: 0.35em 0;
+		padding-left: 1.35em;
+	}
+
+	.chat-user ul {
+		list-style: disc;
+	}
+
+	.chat-user ol {
+		list-style: decimal;
+	}
+
+	.chat-user code:not(pre code) {
+		@apply rounded-md bg-white/60 px-1.5 py-0.5 text-[0.85em] dark:bg-gray-900/50;
+	}
+
+	.chat-user pre {
+		@apply my-2 overflow-x-auto rounded-xl bg-white/60 p-3 text-sm dark:bg-gray-900/50;
+	}
 }
