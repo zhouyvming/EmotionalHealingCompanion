@@ -1,5 +1,6 @@
 import type {
 	AgentAction,
+	AgentPlanItem,
 	AgentToolName,
 	AgentToolObservation,
 	AgentTraceStep
@@ -51,8 +52,81 @@ export const AGENT_TOOLS: {
 		name: "uploaded_file_context",
 		description: "Read parsed text from files uploaded with this user message.",
 		parameters: { filename: "Optional filename to focus on." }
+	},
+	{
+		name: "update_plan",
+		description:
+			"Create or update a short task plan / todo list for the current request. Use it for multi-step tasks and keep statuses accurate.",
+		parameters: {
+			items: 'Array of {"content": string, "status": "pending" | "in_progress" | "completed"} objects.'
+		}
+	},
+	{
+		name: "list_files",
+		description:
+			"List files and folders inside the sandboxed Agent workspace. Relative paths only; paths cannot leave the workspace.",
+		parameters: {
+			path: "Optional relative directory path inside the workspace. Defaults to the workspace root.",
+			recursive: "Optional boolean. Set true to list nested files."
+		}
+	},
+	{
+		name: "read_file",
+		description:
+			"Read a text file from the sandboxed Agent workspace, optionally limited to a line range.",
+		parameters: {
+			path: "Relative file path inside the workspace.",
+			start_line: "Optional 1-based first line to read.",
+			end_line: "Optional 1-based last line to read."
+		}
+	},
+	{
+		name: "search_files",
+		description:
+			"Search file names and text contents inside the sandboxed Agent workspace for a keyword.",
+		parameters: {
+			query: "Keyword or text to search for (1-100 characters).",
+			path: "Optional relative directory to limit the search."
+		}
+	},
+	{
+		name: "write_file",
+		description:
+			"Create or overwrite a text file inside the sandboxed Agent workspace. Requires user approval when configured.",
+		parameters: {
+			path: "Relative file path inside the workspace.",
+			content: "Complete UTF-8 text content to write."
+		}
+	},
+	{
+		name: "edit_file",
+		description:
+			"Replace the first exact occurrence of old_text with new_text in a workspace file. Requires user approval when configured.",
+		parameters: {
+			path: "Relative file path inside the workspace.",
+			old_text: "Exact existing text to replace.",
+			new_text: "Replacement text."
+		}
+	},
+	{
+		name: "run_command",
+		description:
+			"Run an allowlisted executable inside the sandboxed workspace directory. No shell syntax, pipes, or redirection. Requires user approval and server-side enablement.",
+		parameters: {
+			command: "Executable name from the allowlist: node, git, python, python3, py, rg.",
+			args: "Optional array of string arguments."
+		}
 	}
 ];
+
+const LEGACY_DEFAULT_TOOLS = new Set<AgentToolName>([
+	"current_time",
+	"weather_lookup",
+	"web_search",
+	"fetch_url",
+	"query_knowledge_base",
+	"uploaded_file_context"
+]);
 
 const TOOL_NAMES = new Set(AGENT_TOOLS.map((tool) => tool.name));
 
@@ -147,23 +221,37 @@ export function buildAgentDecisionPrompt(options: {
 	hasKnowledgeBase: boolean;
 	hasUploadedFiles: boolean;
 	parseError?: string;
+	allowedTools?: AgentToolName[];
+	askTools?: AgentToolName[];
+	plan?: AgentPlanItem[];
 }) {
+	const allowedSet = options.allowedTools ? new Set(options.allowedTools) : null;
+	const askSet = new Set<AgentToolName>(options.askTools ?? []);
 	const availableTools = AGENT_TOOLS.filter((tool) => {
+		if (allowedSet) return allowedSet.has(tool.name);
+		if (!LEGACY_DEFAULT_TOOLS.has(tool.name)) return false;
 		if (tool.name === "query_knowledge_base") return options.hasKnowledgeBase;
 		if (tool.name === "uploaded_file_context") return options.hasUploadedFiles;
 		return true;
 	});
 	const tools = availableTools
-		.map(
-			(tool) =>
-				`- ${tool.name}: ${tool.description} Parameters: ${JSON.stringify(tool.parameters)}`
-		)
+		.map((tool) => {
+			const approval = askSet.has(tool.name) ? " (requires user approval before execution)" : "";
+			return `- ${tool.name}: ${tool.description} Parameters: ${JSON.stringify(
+				tool.parameters
+			)}${approval}`;
+		})
 		.join("\n");
 	const observations = options.observations.length
 		? compactToolContext(options.observations, 8000)
 		: "No tool observations yet.";
 	const parseHint = options.parseError
 		? `\nPrevious JSON parse/validation error: ${options.parseError}\nReturn valid JSON only.`
+		: "";
+	const planHint = options.plan?.length
+		? `\n\nCurrent task plan:\n${options.plan
+				.map((item, index) => `${index + 1}. [${item.status}] ${item.content}`)
+				.join("\n")}`
 		: "";
 
 	return `You are an information-gathering agent inside a Chinese emotional support chat app.
@@ -174,9 +262,13 @@ If the user asks for current time/date/today/relative dates and the knowledge ba
 For recent or time-sensitive public information, call web_search with the narrowest useful freshness window and prefer sources that include a published time.
 For weather, temperature, rain, wind, or forecast questions, call weather_lookup before web_search.
 If a tool result is missing, stale, contradictory, or too weak to answer reliably, call another read-only tool or refine the query before producing the final answer.
+For multi-step tasks, use update_plan to track progress and keep it updated as work advances.
+Workspace tools only operate inside the user's sandboxed Agent workspace. Always use relative paths. Never claim a file or command result succeeded unless the tool observation says so.
+Tools marked "requires user approval" may be rejected by the user. If rejected, respect the decision and continue without retrying the same call.
+Never use run_command for destructive actions; pass the executable and arguments separately and never use shell syntax.
 
 Available tools:
-${tools}
+${tools}${planHint}
 
 User request:
 ${options.userPrompt}

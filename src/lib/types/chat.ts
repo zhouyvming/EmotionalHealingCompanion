@@ -1,3 +1,12 @@
+import type {
+	DeepSeekCitation,
+	DeepSeekReasoningEffort,
+	DeepSeekToolView,
+	DeepSeekUsageSummary
+} from "$lib/chat/deepseek";
+
+import type { AgentPermissionLevel } from "$lib/agent/types";
+
 export interface UploadedFile {
 	name: string;
 	type: string;
@@ -19,8 +28,18 @@ export interface AgentTraceStep {
 		| "web_search"
 		| "fetch_url"
 		| "query_knowledge_base"
-		| "uploaded_file_context";
+		| "uploaded_file_context"
+		| "update_plan"
+		| "list_files"
+		| "read_file"
+		| "search_files"
+		| "write_file"
+		| "edit_file"
+		| "run_command";
 	sources?: { title: string; url?: string; filename?: string }[];
+	plan?: { content: string; status: "pending" | "in_progress" | "completed" }[];
+	approval?: "pending" | "approved" | "denied";
+	approvalDetail?: string;
 	createdAt: string;
 }
 
@@ -39,6 +58,11 @@ export interface ChatMessage {
 	context?: unknown;
 	info?: Record<string, unknown>;
 	agentTrace?: AgentTraceStep[];
+	reasoning?: string;
+	citations?: DeepSeekCitation[];
+	serverToolCalls?: unknown[];
+	deepseekTools?: DeepSeekToolView[];
+	deepseekUsage?: DeepSeekUsageSummary;
 }
 
 export interface ChatHistory {
@@ -61,5 +85,11 @@ export interface ChatSettings {
 	localOpenAIBaseUrl?: string;
 	localOpenAIApiKey?: string;
 	localOpenAIName?: string;
+	deepseekThinking?: boolean;
+	deepseekReasoningEffort?: DeepSeekReasoningEffort;
+	deepseekWebSearch?: boolean;
+	deepseekReadUrl?: boolean;
+	agentWorkspaceEnabled?: boolean;
+	agentToolPermissions?: Record<string, AgentPermissionLevel>;
 	[key: string]: unknown;
 }

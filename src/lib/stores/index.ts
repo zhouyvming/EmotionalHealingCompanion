@@ -48,6 +48,12 @@ interface Settings {
 	top_p?: number;
 	num_ctx?: number;
 	stop?: string;
+	deepseekThinking?: boolean;
+	deepseekReasoningEffort?: "low" | "high" | "max";
+	deepseekWebSearch?: boolean;
+	deepseekReadUrl?: boolean;
+	agentWorkspaceEnabled?: boolean;
+	agentToolPermissions?: Record<string, "allow" | "ask" | "deny">;
 }
 
 export const settings = writable<Settings>({});
@@ -60,3 +66,9 @@ export const moodHistory = writable<{ date: string; mood: string; score: number 
 
 // 知识库
 export const knowledgeBases = writable<{ id: string; name: string; chunk_size?: number }[]>([]);
+
+// Agent Harness 服务端能力（工作区、命令执行环境开关）
+export const agentCapabilities = writable<{ commandsEnabled: boolean; workspaceEnabled: boolean }>({
+	commandsEnabled: false,
+	workspaceEnabled: true
+});

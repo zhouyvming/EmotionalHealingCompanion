@@ -3,7 +3,9 @@
 	import { goto } from "$app/navigation";
 
 	import { convertMessagesToHistory } from "$lib/utils";
-	import { settings, db, chats, chatId, sidebarOpen } from "$lib/stores";
+	import { reconcileSelectedModels } from "$lib/chat/model-utils";
+	import { settings, db, chats, chatId, sidebarOpen, models } from "$lib/stores";
+	import toast from "svelte-french-toast";
 	import { createChatHandlers } from "$lib/chat/ollama";
 	import type { UploadingFile } from "$lib/client/fileParser";
 
@@ -179,7 +181,14 @@
 		if (seq !== loadSeq) return null;
 
 		if (chat) {
-			selectedModels = (chat?.models ?? undefined) !== undefined ? chat.models : [chat.model ?? ""];
+			const loadedModels = Array.isArray(chat?.models) ? chat.models : [chat?.model ?? ""];
+			const availableModels = $models.map((model: any) => model.name).filter(Boolean);
+			const reconciled = reconcileSelectedModels(loadedModels, availableModels);
+			selectedModels = reconciled.models;
+			if (reconciled.changed.length > 0) {
+				const { from, to } = reconciled.changed[0];
+				toast(`模型「${from}」已不可用，已切换为「${to}」`);
+			}
 			history =
 				(chat?.history ?? undefined) !== undefined
 					? chat.history
@@ -241,6 +250,8 @@
 				editMessage={wrappedEdit}
 				deleteMessage={wrappedDelete}
 				scrollToBottom={scrollMessagesToBottom}
+				onAgentApproval={(approvalId, approved) =>
+					handlers.resolveAgentApproval(approvalId, approved)}
 				onBranchNavigate={async () => {
 					if (!$settings.privacyMode && $db) {
 						await $db.updateChatById($chatId, { messages, history });

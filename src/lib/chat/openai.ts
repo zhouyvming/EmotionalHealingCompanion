@@ -7,6 +7,18 @@ import {
 	formatRealtimeTimeContext,
 	isCurrentTimeQuery
 } from "$lib/chat/time";
+import {
+	buildDeepSeekRequestExtras,
+	buildDeepSeekTools,
+	buildDeepSeekTitleExtras,
+	extractCitations,
+	isDeepSeekProvider,
+	isDeepSeekVisionModel,
+	mergeCitations,
+	mergeServerToolCalls,
+	summarizeDeepSeekUsage,
+	upsertDeepSeekToolEvent
+} from "$lib/chat/deepseek";
 import { getToken } from "$lib/client/http";
 import type { ChatHistory, ChatMessage, ChatSettings } from "$lib/types/chat";
 import {
@@ -16,13 +28,35 @@ import {
 	LOCAL_OPENAI_PROVIDER_NAME
 } from "$lib/constants";
 
+export interface ProviderModelInfo {
+	id: string;
+	name: string;
+	context_window?: number;
+	max_output_tokens?: number;
+	input_modalities?: string[];
+	output_modalities?: string[];
+	effort?: { supported_levels?: string[]; default_level?: string };
+}
+
+export interface ProviderBalanceInfo {
+	currency: string;
+	total_balance: string;
+	granted_balance: string;
+	topped_up_balance: string;
+}
+
+export interface ProviderBalance {
+	is_available: boolean;
+	balance_infos: ProviderBalanceInfo[];
+}
+
 export interface ApiProvider {
 	id: string;
 	name: string;
 	baseUrl: string;
 	apiKey?: string;
 	hasApiKey?: boolean;
-	models: { id: string; name: string }[];
+	models: ProviderModelInfo[];
 }
 
 export function isLocalOpenAIModel(modelName: string) {
@@ -101,9 +135,16 @@ function getAuthHeaders() {
 export function describeApiError(error: unknown) {
 	if (error instanceof Error) {
 		if (error.name === "AbortError") return "API 请求超时，请稍后重试";
-		if (/401|登录|过期/.test(error.message)) return "登录已过期，请重新登录";
+		if (/登录已过期|未登录/.test(error.message)) return "登录已过期，请重新登录";
+		if (/402|余额不足|insufficient balance/i.test(error.message))
+			return "DeepSeek 账户余额不足，请充值后重试";
+		if (/Content Exists Risk|content_filter|refusal/i.test(error.message))
+			return "内容触发安全审核，暂无法回答";
+		if (/401|invalid.*api.?key|authentication fails|unauthorized/i.test(error.message))
+			return "API Key 无效或已过期，请检查提供商配置";
 		if (/403/.test(error.message)) return "API 提供商或模型无权限访问";
 		if (/404/.test(error.message)) return "API 提供商、模型或接口不存在";
+		if (/422/.test(error.message)) return "请求参数不被上游 API 接受";
 		if (/429|rate/i.test(error.message)) return "API 调用过于频繁，请稍后重试";
 		if (/5\d\d|timeout|超时/i.test(error.message)) return "上游 API 暂时不可用，请稍后重试";
 		return error.message || "未知错误";
@@ -111,8 +152,12 @@ export function describeApiError(error: unknown) {
 	return "未知错误";
 }
 
-function isVisionModel(model: string) {
+function isVisionModel(model: string, modelInfo?: ProviderModelInfo | null) {
 	const name = model.toLowerCase();
+	if (name.startsWith("deepseek")) return isDeepSeekVisionModel(model, modelInfo);
+	if (Array.isArray(modelInfo?.input_modalities)) {
+		return modelInfo!.input_modalities!.includes("image");
+	}
 	return (
 		name.includes("vision") ||
 		name.includes("vl") ||
@@ -136,14 +181,35 @@ export function getProviders(): ApiProvider[] {
 }
 
 export function findProvider(modelName: string): ApiProvider | null {
-	const parts = modelName.split("/");
+	if (!modelName || isLocalOpenAIModel(modelName)) return null;
+	const providers = getProviders().filter((p) => p && typeof p.name === "string");
+	const slashIndex = modelName.indexOf("/");
+
+	if (slashIndex > 0) {
+		const prefix = modelName.slice(0, slashIndex);
+		const byFullName = providers.find((p) => p.name && modelName.startsWith(`${p.name}/`));
+		const byPrefix =
+			byFullName ??
+			providers.find((p) => p.name.toLowerCase() === prefix.toLowerCase());
+		if (byPrefix) return byPrefix;
+	}
+
+	const suffix = slashIndex > 0 ? modelName.slice(slashIndex + 1) : modelName;
 	return (
-		getProviders().find((p) =>
-			p.models.some(
-				(m) => m.id === modelName || (parts.length > 1 && m.id === parts.slice(1).join("/"))
+		providers.find((p) =>
+			(p.models ?? []).some(
+				(m) => m.id === modelName || (slashIndex > 0 && m.id === suffix)
 			)
 		) ?? null
 	);
+}
+
+export function getProviderModelId(modelName: string, provider?: ApiProvider | null): string {
+	if (provider?.name && modelName.startsWith(`${provider.name}/`)) {
+		return modelName.slice(provider.name.length + 1);
+	}
+	const slashIndex = modelName.indexOf("/");
+	return slashIndex > 0 ? modelName.slice(slashIndex + 1) : modelName;
 }
 
 export function getAllThirdPartyModels(): { name: string; provider: string }[] {
@@ -166,6 +232,13 @@ export function getThirdPartyModels(): any[] {
 }
 
 export async function fetchModels(providerId: string): Promise<string[]> {
+	const models = await fetchProviderModelDetails(providerId);
+	return models.map((model) => model.id);
+}
+
+const EXCLUDED_MODEL_PREFIXES = ["dall-e", "whisper", "tts"];
+
+export async function fetchProviderModelDetails(providerId: string): Promise<ProviderModelInfo[]> {
 	const res = await fetch("/api/openai-compatible/models", {
 		method: "POST",
 		headers: getAuthHeaders(),
@@ -176,11 +249,56 @@ export async function fetchModels(providerId: string): Promise<string[]> {
 		throw new Error(err.error?.message || err.error || `HTTP ${res.status}`);
 	}
 	const data = await res.json();
-	return (data.data ?? [])
-		.map((m: any) => m.id)
-		.filter(
-			(id: string) => !id.startsWith("dall-e") && !id.startsWith("whisper") && !id.startsWith("tts")
-		);
+	const rows: any[] = Array.isArray(data.data) ? data.data : [];
+	return rows
+		.filter((row) => {
+			const id = String(row?.id ?? "");
+			return id && !EXCLUDED_MODEL_PREFIXES.some((prefix) => id.startsWith(prefix));
+		})
+		.map((row) => {
+			const id = String(row.id);
+			const model: ProviderModelInfo = {
+				id,
+				name: typeof row.name === "string" && row.name.trim() ? row.name.trim() : id
+			};
+			if (typeof row.context_window === "number") model.context_window = row.context_window;
+			if (typeof row.max_output_tokens === "number")
+				model.max_output_tokens = row.max_output_tokens;
+			if (Array.isArray(row.input_modalities))
+				model.input_modalities = row.input_modalities.filter(
+					(item: unknown) => typeof item === "string"
+				);
+			if (Array.isArray(row.output_modalities))
+				model.output_modalities = row.output_modalities.filter(
+					(item: unknown) => typeof item === "string"
+				);
+			if (row.effort && typeof row.effort === "object") {
+				const levels = Array.isArray(row.effort.supported_levels)
+					? row.effort.supported_levels.filter((item: unknown) => typeof item === "string")
+					: [];
+				const effort: ProviderModelInfo["effort"] = { supported_levels: levels };
+				if (typeof row.effort.default_level === "string")
+					effort.default_level = row.effort.default_level;
+				model.effort = effort;
+			}
+			return model;
+		});
+}
+
+export async function fetchProviderBalance(providerId: string): Promise<ProviderBalance> {
+	const res = await fetch("/api/openai-compatible/balance", {
+		method: "POST",
+		headers: getAuthHeaders(),
+		body: JSON.stringify({ providerId })
+	});
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		throw new Error(data.error?.message || data.error || `HTTP ${res.status}`);
+	}
+	return {
+		is_available: Boolean(data.is_available),
+		balance_infos: Array.isArray(data.balance_infos) ? data.balance_infos : []
+	};
 }
 
 export async function fetchLocalOpenAIModels(baseUrl: string, apiKey?: string): Promise<string[]> {
@@ -260,12 +378,25 @@ export async function sendPromptOpenAI(
 		}
 	}
 
-	const supportsImages = isVisionModel(model);
-	let apiMessages: OpenAIMessage[] = getMessages()
+	const modelInfo = provider.models?.find((item) => item.id === model);
+	const supportsImages = isVisionModel(model, modelInfo);
+	const deepseek = isDeepSeekProvider(provider);
+	const deepseekTools = deepseek ? buildDeepSeekTools(settings) : [];
+	const sendReasoningHistory = deepseek && deepseekTools.length > 0;
+	let apiMessages: any[] = getMessages()
 		.filter((msg: any) => msg.id !== responseMessageId)
 		.map((msg: any) => {
 			const contentText =
 				msg.id === parentId && msg.role === "user" ? effectiveUserPrompt : msg.content;
+			const extra: Record<string, unknown> = {};
+			if (deepseek && msg.role === "assistant") {
+				if (sendReasoningHistory) {
+					extra.reasoning_content = typeof msg.reasoning === "string" ? msg.reasoning : "";
+				}
+				if (Array.isArray(msg.serverToolCalls) && msg.serverToolCalls.length > 0) {
+					extra.server_tool_calls = msg.serverToolCalls;
+				}
+			}
 			if (msg.images?.length) {
 				if (supportsImages) {
 					return {
@@ -276,15 +407,17 @@ export async function sendPromptOpenAI(
 								type: "image_url" as const,
 								image_url: { url: img.includes(",") ? img : `data:image/jpeg;base64,${img}` }
 							}))
-						]
+						],
+						...extra
 					};
 				}
 				return {
 					role: msg.role,
-					content: `${contentText}\n\n[用户上传了 ${msg.images.length} 张图片，但当前第三方模型可能不支持视觉输入。]`
+					content: `${contentText}\n\n[用户上传了 ${msg.images.length} 张图片，但当前第三方模型可能不支持视觉输入。]`,
+					...extra
 				};
 			}
-			return { role: msg.role, content: contentText };
+			return { role: msg.role, content: contentText, ...extra };
 		});
 
 	const systemPrompt = buildSystemPrompt(
@@ -310,10 +443,10 @@ export async function sendPromptOpenAI(
 	if (!ctx.abortRefs) ctx.abortRefs = [];
 	const abortIndex = ctx.abortRefs.length;
 	ctx.abortRefs.push(controller);
-	const timeout = setTimeout(() => controller.abort(), 120000);
+	const timeout = setTimeout(() => controller.abort(), 300000);
 
 	try {
-		const payload = {
+		const payload: Record<string, any> = {
 			model,
 			messages: [
 				...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
@@ -326,6 +459,9 @@ export async function sendPromptOpenAI(
 			seed: settings.seed ?? undefined,
 			stop: settings.stop || undefined
 		};
+		if (deepseek) {
+			Object.assign(payload, buildDeepSeekRequestExtras(settings));
+		}
 		const res = await fetch(
 			isLocalProvider ? "/api/local-openai/chat" : "/api/openai-compatible/chat",
 			{
@@ -353,10 +489,11 @@ export async function sendPromptOpenAI(
 
 		const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
 		let buffer = "";
+		let streamFinished = false;
 		while (true) {
 			const streamTimeout = setTimeout(() => {
 				reader.cancel().catch(() => {});
-			}, 60000);
+			}, 120000);
 			const { value, done } = await reader.read();
 			clearTimeout(streamTimeout);
 			if (done || ctx.stopRef.value || _chatId !== ctx.chatId) {
@@ -371,25 +508,77 @@ export async function sendPromptOpenAI(
 
 			for (const line of lines) {
 				const trimmed = line.trim();
-				if (!trimmed || !trimmed.startsWith("data: ")) continue;
-				const jsonStr = trimmed.slice(6);
+				if (!trimmed || trimmed.startsWith(":") || !trimmed.startsWith("data:")) continue;
+				const jsonStr = trimmed.slice(5).trim();
+				if (!jsonStr) continue;
 				if (jsonStr === "[DONE]") {
-					responseMessage.done = true;
-					notifyUpdate();
+					streamFinished = true;
 					break;
 				}
+				let data: any;
 				try {
-					const data = JSON.parse(jsonStr);
-					const delta = data.choices?.[0]?.delta?.content;
-					if (delta) {
-						responseMessage.content += delta;
-						notifyUpdate();
-					}
+					data = JSON.parse(jsonStr);
 				} catch {
-					/* skip malformed lines */
+					continue;
+				}
+				if (data?.error) {
+					throw new Error(data.error.message || data.error.code || "API 流式响应错误");
+				}
+
+				const usageSummary = summarizeDeepSeekUsage(data?.usage);
+				if (usageSummary) {
+					responseMessage.deepseekUsage = usageSummary;
+					notifyUpdate();
+				}
+
+				const choice = data.choices?.[0];
+				if (!choice) continue;
+				const delta = choice.delta ?? {};
+
+				if (typeof delta.reasoning_content === "string" && delta.reasoning_content) {
+					responseMessage.reasoning = (responseMessage.reasoning || "") + delta.reasoning_content;
+					notifyUpdate();
+				}
+				if (typeof delta.content === "string" && delta.content) {
+					responseMessage.content += delta.content;
+					notifyUpdate();
+				}
+				if (choice.server_tool_event) {
+					responseMessage.deepseekTools = upsertDeepSeekToolEvent(
+						responseMessage.deepseekTools || [],
+						choice.server_tool_event
+					);
+					notifyUpdate();
+				}
+				if (Array.isArray(delta.server_tool_calls) && delta.server_tool_calls.length > 0) {
+					responseMessage.serverToolCalls = delta.server_tool_calls;
+					responseMessage.deepseekTools = mergeServerToolCalls(
+						responseMessage.deepseekTools || [],
+						delta.server_tool_calls
+					);
+					notifyUpdate();
+				}
+				if (Array.isArray(delta.annotations) && delta.annotations.length > 0) {
+					responseMessage.citations = mergeCitations(
+						responseMessage.citations || [],
+						extractCitations(delta.annotations)
+					);
+					notifyUpdate();
+				}
+				if (choice.finish_reason === "content_filter") {
+					responseMessage.error = true;
+					if (!responseMessage.content) {
+						responseMessage.content = "内容触发 DeepSeek 安全审核，暂无法回答。";
+					}
+					notifyUpdate();
 				}
 			}
 
+			if (streamFinished) {
+				responseMessage.done = true;
+				notifyUpdate();
+				break;
+			}
 			if (getAutoScroll()) {
 				window.scrollTo({ top: document.body.scrollHeight });
 			}
@@ -457,6 +646,21 @@ async function generateOpenAITitle(
 		}
 		try {
 			const isLocalProvider = provider.id === LOCAL_OPENAI_PROVIDER_ID;
+			const titlePayload: Record<string, any> = {
+				model,
+				messages: [
+					{
+						role: "user",
+						content: `请根据以下对话内容生成一个简洁的标题（5个词以内）。\n语言规则：检测用户输入语言，标题使用相同语言。只回复标题文本。\n\n用户输入：${userPrompt}`
+					}
+				],
+				max_tokens: 20,
+				temperature: 0.3
+			};
+			if (isDeepSeekProvider(provider)) {
+				// 标题只需要短文本，关闭思考模式避免推理消耗 max_tokens 导致标题为空
+				Object.assign(titlePayload, buildDeepSeekTitleExtras());
+			}
 			const res = await fetch(
 				isLocalProvider ? "/api/local-openai/chat" : "/api/openai-compatible/chat",
 				{
@@ -467,31 +671,11 @@ async function generateOpenAITitle(
 							? {
 									baseUrl: provider.baseUrl,
 									apiKey: provider.apiKey,
-									payload: {
-										model,
-										messages: [
-											{
-												role: "user",
-												content: `请根据以下对话内容生成一个简洁的标题（5个词以内）。\n语言规则：检测用户输入语言，标题使用相同语言。只回复标题文本。\n\n用户输入：${userPrompt}`
-											}
-										],
-										max_tokens: 20,
-										temperature: 0.3
-									}
+									payload: titlePayload
 							  }
 							: {
 									providerId: provider.id,
-									payload: {
-										model,
-										messages: [
-											{
-												role: "user",
-												content: `请根据以下对话内容生成一个简洁的标题（5个词以内）。\n语言规则：检测用户输入语言，标题使用相同语言。只回复标题文本。\n\n用户输入：${userPrompt}`
-											}
-										],
-										max_tokens: 20,
-										temperature: 0.3
-									}
+									payload: titlePayload
 							  }
 					)
 				}

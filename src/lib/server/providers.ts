@@ -45,6 +45,18 @@ export function normalizeProviderBaseUrl(baseUrl: string) {
 	return url.toString().replace(/\/+$/, "");
 }
 
+export function isDeepSeekProvider(provider: { baseUrl?: string; name?: string }) {
+	if (typeof provider.baseUrl === "string" && provider.baseUrl.trim()) {
+		try {
+			const host = new URL(provider.baseUrl).hostname.toLowerCase();
+			if (host === "deepseek.com" || host.endsWith(".deepseek.com")) return true;
+		} catch {
+			/* fall back to name matching */
+		}
+	}
+	return typeof provider.name === "string" && provider.name.toLowerCase().includes("deepseek");
+}
+
 export async function getProviderForUser(
 	username: string,
 	providerId: string

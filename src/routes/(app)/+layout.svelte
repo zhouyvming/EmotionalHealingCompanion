@@ -13,7 +13,8 @@
 		chats,
 		chatId,
 		user,
-		moodHistory
+		moodHistory,
+		agentCapabilities
 	} from "$lib/stores";
 
 	import Sidebar from "$lib/components/layout/Sidebar.svelte";
@@ -256,6 +257,18 @@
 		}
 	};
 
+	const syncAgentCapabilities = async () => {
+		try {
+			const capabilities = await api("/api/agent/workspace");
+			agentCapabilities.set({
+				commandsEnabled: capabilities?.commandsEnabled === true,
+				workspaceEnabled: capabilities?.workspaceEnabled !== false
+			});
+		} catch {
+			/* network error, keep safe defaults */
+		}
+	};
+
 	const getDB = () => {
 		const refreshChats = async () => {
 			const data = await api(`/api/chats`);
@@ -381,6 +394,7 @@
 
 		await syncSettings();
 		await syncMoodHistory();
+		await syncAgentCapabilities();
 
 		const savedUser = JSON.parse(localStorage.getItem("user") ?? "null");
 		await user.set(savedUser);

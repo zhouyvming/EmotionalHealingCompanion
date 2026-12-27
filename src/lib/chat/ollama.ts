@@ -10,15 +10,19 @@ import {
 	datetimeNow,
 	removeMessageBranch
 } from "$lib/utils";
-import type { Writable } from "svelte/store";
+import { get, type Writable } from "svelte/store";
+import { agentCapabilities } from "$lib/stores";
+import type { AgentApprovalRequest } from "$lib/agent/types";
 import {
 	findProvider,
 	getLocalOpenAIModelId,
+	getProviderModelId,
 	getLocalOpenAIProvider,
 	isLocalOpenAIModel,
 	sendPromptOpenAI
 } from "$lib/chat/openai";
 import { buildSystemPrompt, compressContext } from "$lib/chat/prompts";
+import { buildDeepSeekTools, isDeepSeekProvider } from "$lib/chat/deepseek";
 import { runAgent } from "$lib/agent/runner";
 import type { AgentTraceStep } from "$lib/agent/types";
 
@@ -37,6 +41,13 @@ interface Message {
 	context?: any;
 	info?: Record<string, any>;
 	agentTrace?: AgentTraceStep[];
+	reasoning?: string;
+	citations?: { title: string; url: string }[];
+	serverToolCalls?: unknown[];
+	deepseekTools?: any[];
+	deepseekUsage?: Record<string, number | undefined>;
+	approval?: "pending" | "approved" | "denied";
+	approvalDetail?: string;
 }
 
 interface UploadedFile {
@@ -203,6 +214,38 @@ interface ChatContext {
 
 export function createChatHandlers(ctx: () => ChatContext) {
 	const c = () => ctx();
+	const pendingApprovals = new Map<string, (approved: boolean) => void>();
+
+	const resolveAgentApproval = (approvalId: string, approved: boolean) => {
+		const resolver = pendingApprovals.get(approvalId);
+		if (!resolver) return;
+		resolver(approved);
+	};
+
+	const requestAgentApproval = (
+		approval: AgentApprovalRequest,
+		signal: AbortSignal
+	): Promise<boolean> => {
+		return new Promise<boolean>((resolve) => {
+			let settled = false;
+			const finish = (approved: boolean) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				signal.removeEventListener("abort", onAbort);
+				if (pendingApprovals.get(approval.id) === finish) pendingApprovals.delete(approval.id);
+				resolve(approved);
+			};
+			const onAbort = () => finish(false);
+			const timer = setTimeout(() => finish(false), 120000);
+			if (signal.aborted) {
+				finish(false);
+				return;
+			}
+			signal.addEventListener("abort", onAbort, { once: true });
+			pendingApprovals.set(approval.id, finish);
+		});
+	};
 
 	const setChatTitle = async (_chatId: string, _title: string) => {
 		const { db, chatId, title } = c();
@@ -266,7 +309,7 @@ export function createChatHandlers(ctx: () => ChatContext) {
 				}
 				const provider = findProvider(selectedModels[0]);
 				if (provider) {
-					const modelForTitle = selectedModels[0].split("/").slice(1).join("/") || selectedModels[0];
+					const modelForTitle = getProviderModelId(selectedModels[0], provider);
 					const res = await fetch("/api/openai-compatible/chat", {
 						method: "POST",
 						headers: ollamaHeaders(),
@@ -636,7 +679,7 @@ export function createChatHandlers(ctx: () => ChatContext) {
 			}
 			const provider = findProvider(model);
 			if (provider) {
-				const actualModel = model.split("/").slice(1).join("/") || model;
+				const actualModel = getProviderModelId(model, provider);
 				await sendPromptOpenAI(
 					provider,
 					actualModel,
@@ -714,6 +757,7 @@ export function createChatHandlers(ctx: () => ChatContext) {
 			}));
 
 		try {
+			const capabilities = get(agentCapabilities);
 			const result = await runAgent({
 				model,
 				userPrompt,
@@ -721,8 +765,10 @@ export function createChatHandlers(ctx: () => ChatContext) {
 				messages: contextMessages,
 				kbId: ctx.getKbId ? ctx.getKbId() : ctx.kbId,
 				uploadedFiles: uploadingFiles,
+				commandsEnabled: capabilities.commandsEnabled === true,
 				signal: controller.signal,
 				shouldStop: () => c().stopRef.value || chatId !== c().chatId,
+				requestApproval: (approval) => requestAgentApproval(approval, controller.signal),
 				onTraceUpdate: (steps) => {
 					responseMessage.agentTrace = steps;
 					c().notifyUpdate();
@@ -948,7 +994,7 @@ export function createChatHandlers(ctx: () => ChatContext) {
 			const displayModel = localProvider
 				? `${localProvider.name}/${getLocalOpenAIModelId(firstModel)}`
 				: provider
-				? `${provider.name}/${firstModel.split("/").slice(1).join("/") || firstModel}`
+				? `${provider.name}/${getProviderModelId(firstModel, provider)}`
 				: firstModel;
 			const responseMessageId = uuidv4();
 			const responseMessage: Message = {
@@ -977,9 +1023,15 @@ export function createChatHandlers(ctx: () => ChatContext) {
 
 		const kbId = ctx.getKbId ? ctx.getKbId() : ctx.kbId;
 		const kbContext = await buildKnowledgeBaseContext(kbId || "", userPrompt);
+		const firstProvider = firstModel ? findProvider(firstModel) : null;
+		const usesDeepSeekNativeSearch = Boolean(
+			firstProvider &&
+				isDeepSeekProvider(firstProvider) &&
+				buildDeepSeekTools(settings as any).some((tool) => tool.type === "deepseek_web_search")
+		);
 		if (kbContext) {
 			finalPrompt = `${finalPrompt}\n\n以下是从知识库中检索到的与用户问题相关的参考信息。请优先基于这些信息回答，如果参考信息不足以回答问题，请如实说明。\n${kbContext}`;
-		} else {
+		} else if (!usesDeepSeekNativeSearch) {
 			const webSearchContext = await buildWebSearchContext(userPrompt, settings);
 			if (webSearchContext) {
 				finalPrompt = `${finalPrompt}\n\n[联网搜索结果，仅供回答时参考，不代表本地对话历史]\n${webSearchContext}`;
@@ -1105,6 +1157,7 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		stopResponse,
 		regenerateResponse,
 		editMessage,
-		deleteMessage
+		deleteMessage,
+		resolveAgentApproval
 	};
 }

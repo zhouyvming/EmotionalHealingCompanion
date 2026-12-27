@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { json } from "@sveltejs/kit";
 import { requireAuth, AuthError } from "$lib/server/auth";
-import { getProviderForUser, providerAllowsModel } from "$lib/server/providers";
+import { getProviderForUser, providerAllowsModel, isDeepSeekProvider } from "$lib/server/providers";
 
-const REQUEST_TIMEOUT_MS = 120000;
+const REQUEST_TIMEOUT_MS = 300000;
 
 export async function POST({ request }: { request: Request }) {
 	const controller = new AbortController();
@@ -31,6 +32,13 @@ export async function POST({ request }: { request: Request }) {
 			return json({ error: "当前提供商不包含该模型" }, { status: 403 });
 		}
 
+		const upstreamPayload = { ...payload };
+		if (isDeepSeekProvider(provider) && !upstreamPayload.user_id) {
+			// DeepSeek 建议 user_id 不含隐私信息，仅用于缓存隔离、调度与内容安全
+			const digest = createHash("sha256").update(String(auth.userId ?? auth.username)).digest("hex");
+			upstreamPayload.user_id = `u-${digest.slice(0, 16)}`;
+		}
+
 		const upstream = await fetch(`${provider.baseUrl}/chat/completions`, {
 			method: "POST",
 			signal: controller.signal,
@@ -38,7 +46,7 @@ export async function POST({ request }: { request: Request }) {
 				Authorization: `Bearer ${provider.apiKey}`,
 				"Content-Type": "application/json"
 			},
-			body: JSON.stringify(payload)
+			body: JSON.stringify(upstreamPayload)
 		});
 
 		clearTimeout(timeout);

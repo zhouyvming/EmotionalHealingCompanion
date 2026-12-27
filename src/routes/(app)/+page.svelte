@@ -201,6 +201,8 @@
 			editMessage={wrappedEdit}
 			deleteMessage={wrappedDelete}
 			scrollToBottom={scrollMessagesToBottom}
+			onAgentApproval={(approvalId, approved) =>
+				handlers.resolveAgentApproval(approvalId, approved)}
 			onBranchNavigate={async () => {
 				if (!$settings.privacyMode && $db) {
 					await $db.updateChatById($chatId, { messages, history });

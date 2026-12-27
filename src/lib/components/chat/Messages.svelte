@@ -17,6 +17,7 @@
 	import { localDateString } from "$lib/utils";
 	import { tick, onDestroy } from "svelte";
 	import { copyToClipboard } from "$lib/chat/ollama";
+	import { describeDeepSeekTool } from "$lib/chat/deepseek";
 	import toast from "svelte-french-toast";
 	import DOMPurify from "dompurify";
 	import ModelSelector from "./ModelSelector.svelte";
@@ -108,6 +109,7 @@
 	export let deleteMessage: Function = async () => {};
 	export let kbId = "";
 	export let scrollToBottom: (behavior?: ScrollBehavior) => void = () => {};
+	export let onAgentApproval: (approvalId: string, approved: boolean) => void = () => {};
 	let editingMessageId: string | null = null;
 	let editContent = "";
 	let currentTtsAudio: TtsPlayback | null = null;
@@ -420,6 +422,8 @@
 
 	const traceStatusLabel = (message: any) => {
 		const steps: any[] = message.agentTrace || [];
+		const waiting = steps.find((step) => step.approval === "pending");
+		if (waiting) return `等待确认：${waiting.title}`;
 		const running = steps.find((step) => step.status === "running");
 		if (running) return `正在执行：${running.title}`;
 		const pending = steps.find((step) => step.status === "pending");
@@ -430,9 +434,91 @@
 	};
 
 	const streamingStatusLabel = (message: any) => {
-		const running = (message.agentTrace || []).find((step: any) => step.status === "running");
-		return running ? `正在执行：${running.title}` : "正在生成回复…";
+		const traceSteps: any[] = message.agentTrace || [];
+		const waitingApproval = traceSteps.find((step) => step.approval === "pending");
+		if (waitingApproval) return `等待确认：${waitingApproval.title}`;
+		const running = traceSteps.find((step) => step.status === "running");
+		if (running) return `正在执行：${running.title}`;
+		const pendingTool = (message.deepseekTools || []).find(
+			(tool: any) => !tool.status || tool.status === "running" || tool.status === "pending"
+		);
+		if (pendingTool) return `正在${describeDeepSeekTool(pendingTool)}…`;
+		if (message.reasoning && !message.content) return "正在深度思考…";
+		if (/deepseek/i.test(String(message.model || "")) && !message.content) return "正在思考…";
+		return "正在生成回复…";
 	};
+
+	const isDeepSeekMessage = (message: any) => /deepseek/i.test(String(message.model || ""));
+
+	const isMessageStreaming = (message: any) =>
+		message.id === streamingMessage?.id && !message.done && !message.error;
+
+	const reasoningPanelLabel = (message: any) => {
+		if (isMessageStreaming(message) && !message.content) return "正在思考…";
+		if (isMessageStreaming(message) && message.content) return "已完成思考";
+		return "深度思考";
+	};
+
+	const deepseekToolsSummary = (tools: any[] = []) => {
+		const counts = new Map<string, number>();
+		for (const tool of tools) {
+			const label = describeDeepSeekTool(tool);
+			counts.set(label, (counts.get(label) || 0) + 1);
+		}
+		return Array.from(counts.entries())
+			.map(([label, count]) => (count > 1 ? `${label} × ${count}` : label))
+			.join(" · ");
+	};
+
+	const deepseekToolPending = (tools: any[] = []) =>
+		tools.some((tool) => !tool.status || tool.status === "running" || tool.status === "pending");
+
+	const deepseekToolStatusLabel = (tool: any) => {
+		if (tool.status === "completed") return "已完成";
+		if (tool.status === "failed") return "失败";
+		return "进行中";
+	};
+
+	const formatTokenCount = (value: number) => {
+		if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
+		if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+		return String(value);
+	};
+
+	const formatDeepSeekUsage = (usage: any) => {
+		if (!usage) return "";
+		const parts: string[] = [];
+		if (typeof usage.prompt_tokens === "number") parts.push(`输入 ${formatTokenCount(usage.prompt_tokens)}`);
+		if (typeof usage.completion_tokens === "number")
+			parts.push(`输出 ${formatTokenCount(usage.completion_tokens)}`);
+		if (
+			typeof usage.cache_hit_tokens === "number" &&
+			typeof usage.prompt_tokens === "number" &&
+			usage.prompt_tokens > 0 &&
+			usage.cache_hit_tokens > 0
+		) {
+			parts.push(`缓存 ${Math.round((usage.cache_hit_tokens / usage.prompt_tokens) * 100)}%`);
+		}
+		return parts.join(" · ");
+	};
+
+	const deepSeekUsageTitle = (usage: any) => {
+		if (!usage) return "";
+		const lines = [
+			`输入 tokens：${usage.prompt_tokens ?? "-"}`,
+			`输出 tokens：${usage.completion_tokens ?? "-"}`
+		];
+		if (typeof usage.cache_hit_tokens === "number")
+			lines.push(`缓存命中：${usage.cache_hit_tokens}`);
+		if (typeof usage.reasoning_tokens === "number")
+			lines.push(`推理 tokens：${usage.reasoning_tokens}`);
+		if (usage.search_requests) lines.push(`联网搜索：${usage.search_requests} 次`);
+		if (usage.fetch_requests) lines.push(`网页抓取：${usage.fetch_requests} 次`);
+		return lines.join("\n");
+	};
+
+	const safeExternalUrl = (url: unknown) =>
+		typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
 
 	const displayModel = (message: any) => {
 		const model = message.model || selectedModels?.[0] || "未知";
@@ -975,7 +1061,11 @@
 															{step.title}
 														</span>
 														<span
-															class="rounded-full px-1.5 py-0.5 text-[10px] {step.status === 'error'
+															class="rounded-full px-1.5 py-0.5 text-[10px] {step.approval === 'pending'
+																? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'
+																: step.approval === 'denied' && step.status === 'done'
+																? 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+																: step.status === 'error'
 																? 'bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-300'
 																: step.status === 'running'
 																? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'
@@ -983,7 +1073,11 @@
 																? 'bg-sage-50 text-sage-600 dark:bg-sage-500/15 dark:text-sage-300'
 																: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}"
 														>
-															{stepStatusLabel(step.status)}
+															{step.approval === "pending"
+																? "等待确认"
+																: step.approval === "denied" && step.status === "done"
+																? "已拒绝"
+																: stepStatusLabel(step.status)}
 														</span>
 													</div>
 													{#if step.summary}
@@ -992,6 +1086,75 @@
 														>
 															{step.summary}
 														</p>
+													{/if}
+													{#if step.plan?.length}
+														<div
+															class="mt-2 space-y-1.5 rounded-xl bg-rose-50/50 px-2.5 py-2 dark:bg-gray-800/50"
+														>
+															{#each step.plan as item}
+																<div class="flex items-start gap-2 text-xs">
+																	<span
+																		class="mt-0.5 flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full {item.status ===
+																		'completed'
+																			? 'bg-sage-500 text-white dark:bg-sage-400'
+																			: item.status === 'in_progress'
+																			? 'border-2 border-rose-300 border-t-rose-500 dark:border-rose-500/40 dark:border-t-rose-300'
+																			: 'border border-gray-300 dark:border-gray-600'}"
+																	>
+																		{#if item.status === "completed"}
+																			<svg
+																				xmlns="http://www.w3.org/2000/svg"
+																				viewBox="0 0 20 20"
+																				fill="currentColor"
+																				class="h-2.5 w-2.5"
+																			>
+																				<path
+																					fill-rule="evenodd"
+																					d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+																					clip-rule="evenodd"
+																				/>
+																			</svg>
+																		{/if}
+																	</span>
+																	<span
+																		class={item.status === "completed"
+																			? "text-gray-400 line-through dark:text-gray-500"
+																			: item.status === "in_progress"
+																			? "font-medium text-rose-600 dark:text-rose-300"
+																			: "text-gray-600 dark:text-gray-300"}
+																	>
+																		{item.content}
+																	</span>
+																</div>
+															{/each}
+														</div>
+													{/if}
+													{#if step.approval === "pending"}
+														<div
+															class="mt-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2.5 dark:border-rose-500/30 dark:bg-rose-500/10"
+														>
+															<div class="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+																需要你的确认后才会执行
+															</div>
+															{#if step.approvalDetail}
+																<pre
+																	class="mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white/80 px-2 py-1.5 font-sans text-[11px] text-gray-600 dark:bg-gray-900/70 dark:text-gray-300">{step.approvalDetail}</pre>
+															{/if}
+															<div class="mt-2 flex flex-wrap gap-2">
+																<button
+																	class="ui-btn-primary min-h-[32px] px-3 py-1 text-xs"
+																	on:click={() => onAgentApproval(step.id, true)}
+																>
+																	允许执行
+																</button>
+																<button
+																	class="ui-btn-secondary min-h-[32px] px-3 py-1 text-xs"
+																	on:click={() => onAgentApproval(step.id, false)}
+																>
+																	拒绝
+																</button>
+															</div>
+														</div>
 													{/if}
 													{#if step.sources?.length}
 														<div class="mt-1.5 flex flex-wrap gap-1.5">
@@ -1022,6 +1185,190 @@
 							</details>
 						{/if}
 
+						{#if message.deepseekTools?.length}
+							{@const toolPending = deepseekToolPending(message.deepseekTools)}
+							<details
+								class="group/tools mb-3 overflow-hidden rounded-2xl border border-rose-100/70 bg-white/65 shadow-soft backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/50 dark:shadow-none"
+								open={isMessageStreaming(message) && !message.content}
+							>
+								<summary
+									class="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-2.5 text-xs [&::-webkit-details-marker]:hidden"
+								>
+									{#if toolPending}
+										<span
+											class="h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-rose-200 border-t-rose-500 dark:border-rose-500/30 dark:border-t-rose-300"
+										/>
+									{:else}
+										<span
+											class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300"
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												viewBox="0 0 20 20"
+												fill="currentColor"
+												class="h-3 w-3"
+											>
+												<path
+													fill-rule="evenodd"
+													d="M9 4.5a.75.75 0 01.721.544l.813 2.846a3.75 3.75 0 002.576 2.576l2.846.813a.75.75 0 010 1.442l-2.846.813a3.75 3.75 0 00-2.576 2.576l-.813 2.846a.75.75 0 01-1.442 0l-.813-2.846a3.75 3.75 0 00-2.576-2.576l-2.846-.813a.75.75 0 010-1.442l2.846-.813a3.75 3.75 0 002.576-2.576l.813-2.846A.75.75 0 019 4.5z"
+													clip-rule="evenodd"
+												/>
+											</svg>
+										</span>
+									{/if}
+									<span class="flex-shrink-0 font-medium text-gray-700 dark:text-gray-200">
+										DeepSeek 官方工具
+									</span>
+									<span class="min-w-0 flex-1 truncate text-gray-400 dark:text-gray-500">
+										{deepseekToolsSummary(message.deepseekTools)}
+									</span>
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										viewBox="0 0 20 20"
+										fill="currentColor"
+										class="h-4 w-4 flex-shrink-0 text-gray-400 transition-transform group-open/tools:rotate-180"
+									>
+										<path
+											fill-rule="evenodd"
+											d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+											clip-rule="evenodd"
+										/>
+									</svg>
+								</summary>
+								<div class="space-y-2 border-t border-rose-100/60 px-3.5 py-3 dark:border-gray-800">
+									{#each message.deepseekTools as tool, toolIndex}
+										<div class="rounded-xl bg-rose-50/50 px-3 py-2 dark:bg-gray-800/50">
+											<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+												<span class="font-medium text-gray-700 dark:text-gray-200">
+													{describeDeepSeekTool(tool)}
+												</span>
+												{#if tool.queries?.length}
+													<span class="min-w-0 flex-1 truncate text-gray-400">
+														{tool.queries.join(" / ")}
+													</span>
+												{/if}
+												{#if tool.url}
+													{@const toolUrl = safeExternalUrl(tool.url)}
+													{#if toolUrl}
+														<a
+															class="min-w-0 max-w-full truncate text-rose-600 underline-offset-2 hover:underline dark:text-rose-300"
+															href={toolUrl}
+															target="_blank"
+															rel="noreferrer"
+														>
+															{tool.page?.title || tool.page?.url || tool.url}
+														</a>
+													{/if}
+												{/if}
+												<span
+													class="ml-auto flex-shrink-0 rounded-full px-1.5 py-0.5 text-[10px] {tool.status ===
+													'failed'
+														? 'bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-300'
+														: tool.status === 'completed'
+														? 'bg-sage-50 text-sage-600 dark:bg-sage-500/15 dark:text-sage-300'
+														: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'}"
+												>
+													{deepseekToolStatusLabel(tool)}
+												</span>
+											</div>
+											{#if tool.error}
+												<div class="mt-1 text-[11px] text-red-500 dark:text-red-400">
+													调用失败：{tool.error}
+												</div>
+											{/if}
+											{#if tool.sources?.length}
+												<div class="mt-2 space-y-1.5">
+													{#each tool.sources.slice(0, 5) as source}
+														{@const sourceUrl = safeExternalUrl(source.url)}
+														<div class="text-[11px] leading-relaxed">
+															{#if sourceUrl}
+																<a
+																	class="font-medium text-rose-600 underline-offset-2 hover:underline dark:text-rose-300"
+																	href={sourceUrl}
+																	target="_blank"
+																	rel="noreferrer"
+																>
+																	{source.title || source.url}
+																</a>
+															{:else}
+																<span class="font-medium text-gray-600 dark:text-gray-300">
+																	{source.title || "来源"}
+																</span>
+															{/if}
+															{#if source.site_name}
+																<span class="ml-1 text-gray-400">· {source.site_name}</span>
+															{/if}
+															{#if source.snippet}
+																<p class="mt-0.5 line-clamp-2 text-gray-500 dark:text-gray-400">
+																	{source.snippet}
+																</p>
+															{/if}
+														</div>
+													{/each}
+												</div>
+											{/if}
+										</div>
+									{/each}
+								</div>
+							</details>
+						{/if}
+
+						{#if message.reasoning}
+							<details
+								class="group/reason mb-3 overflow-hidden rounded-2xl border border-rose-100/70 bg-rose-50/40 dark:border-gray-800 dark:bg-gray-900/40"
+								open={isMessageStreaming(message) && !message.content}
+							>
+								<summary
+									class="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-xs text-gray-500 [&::-webkit-details-marker]:hidden dark:text-gray-400"
+								>
+									{#if isMessageStreaming(message) && !message.content}
+										<span
+											class="h-3.5 w-3.5 flex-shrink-0 animate-spin rounded-full border-2 border-rose-200 border-t-rose-500 dark:border-rose-500/30 dark:border-t-rose-300"
+										/>
+									{:else}
+										<svg
+											xmlns="http://www.w3.org/2000/svg"
+											viewBox="0 0 20 20"
+											fill="currentColor"
+											class="h-3.5 w-3.5 flex-shrink-0 text-rose-400"
+										>
+											<path
+												d="M10 1.5a5.25 5.25 0 00-5.25 5.25c0 1.9.99 3.55 2.48 4.49a2.5 2.5 0 011.27 2.17v.34a.75.75 0 001.5 0v-.34a4 4 0 00-2.04-3.47 3.75 3.75 0 111.61 1.27.75.75 0 10.62 1.36A5.25 5.25 0 1010 1.5z"
+											/>
+											<path
+												d="M8.5 16.5a.75.75 0 01.75-.75h1.5a.75.75 0 010 1.5h-1.5a.75.75 0 01-.75-.75z"
+											/>
+										</svg>
+									{/if}
+									<span class="font-medium">{reasoningPanelLabel(message)}</span>
+									{#if message.deepseekUsage?.reasoning_tokens}
+										<span
+											class="rounded-full bg-white/70 px-1.5 py-0.5 text-[10px] text-gray-400 dark:bg-gray-800 dark:text-gray-500"
+										>
+											{formatTokenCount(message.deepseekUsage.reasoning_tokens)} tokens
+										</span>
+									{/if}
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										viewBox="0 0 20 20"
+										fill="currentColor"
+										class="ml-auto h-4 w-4 flex-shrink-0 text-gray-400 transition-transform group-open/reason:rotate-180"
+									>
+										<path
+											fill-rule="evenodd"
+											d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+											clip-rule="evenodd"
+										/>
+									</svg>
+								</summary>
+								<div
+									class="max-h-80 overflow-y-auto whitespace-pre-wrap break-words border-t border-rose-100/60 px-3.5 py-3 text-xs leading-relaxed text-gray-500 dark:border-gray-800 dark:text-gray-400"
+								>
+									{message.reasoning}
+								</div>
+							</details>
+						{/if}
+
 						{#if message.error}
 							<div class="chat-assistant break-words text-sm text-red-500 dark:text-red-400">
 								{@html sanitizeHtml(marked(message.content))}
@@ -1031,6 +1378,44 @@
 								class="chat-assistant break-words text-[0.9375rem] text-gray-800 dark:text-gray-100"
 							>
 								{@html sanitizeHtml(marked(message.content || " "))}
+							</div>
+						{/if}
+
+						{#if message.citations?.length}
+							<div class="mt-3 flex flex-wrap items-center gap-1.5">
+								<span class="text-[11px] font-medium text-gray-400 dark:text-gray-500">
+									参考来源
+								</span>
+								{#each message.citations as citation, citationIndex}
+									{@const citationUrl = safeExternalUrl(citation.url)}
+									{#if citationUrl}
+										<a
+											class="inline-flex max-w-[260px] items-center gap-1.5 rounded-full border border-rose-100/80 bg-white/80 px-2 py-0.5 text-[11px] text-rose-600 no-underline transition hover:border-rose-200 hover:text-rose-700 dark:border-gray-700 dark:bg-gray-800/70 dark:text-rose-300"
+											href={citationUrl}
+											target="_blank"
+											rel="noreferrer"
+											title={citation.title}
+										>
+											<span
+												class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-rose-50 text-[10px] font-medium text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"
+											>
+												{citationIndex + 1}
+											</span>
+											<span class="truncate">{citation.title}</span>
+										</a>
+									{:else}
+										<span
+											class="inline-flex max-w-[260px] items-center gap-1.5 rounded-full bg-gray-100/80 px-2 py-0.5 text-[11px] text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+										>
+											<span
+												class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-medium dark:bg-gray-700"
+											>
+												{citationIndex + 1}
+											</span>
+											<span class="truncate">{citation.title}</span>
+										</span>
+									{/if}
+								{/each}
 							</div>
 						{/if}
 
@@ -1121,27 +1506,28 @@
 										>
 										MD
 									</button>
-									{#if message.done && !message.error}
-										<button
-											class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-											on:click={() => regenerateResponse()}
+								{/if}
+								{#if message.done && (!message.error || message.id === messages.at(-1)?.id)}
+									<button
+										class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+										on:click={() => regenerateResponse()}
+										title={message.error ? "使用当前可用模型重新生成" : "重新生成"}
+									>
+										<svg
+											xmlns="http://www.w3.org/2000/svg"
+											class="h-4 w-4"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											><path
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												stroke-width="2"
+												d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+											/></svg
 										>
-											<svg
-												xmlns="http://www.w3.org/2000/svg"
-												class="h-4 w-4"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												><path
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													stroke-width="2"
-													d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-												/></svg
-											>
-											重新生成
-										</button>
-									{/if}
+										{message.error ? "重试" : "重新生成"}
+									</button>
 								{/if}
 								{#if sib && message.done && !message.error}
 									<div
@@ -1192,6 +1578,14 @@
 								{/if}
 								{#if kbId && isAgent}
 									<KnowledgeBaseSelector selectedKbId={kbId} disabled={true} />
+								{/if}
+								{#if message.done && message.deepseekUsage}
+									<span
+										class="hidden items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-gray-400 sm:inline-flex dark:text-gray-500"
+										title={deepSeekUsageTitle(message.deepseekUsage)}
+									>
+										{formatDeepSeekUsage(message.deepseekUsage)}
+									</span>
 								{/if}
 								{#if message.done && message.info}
 									<button

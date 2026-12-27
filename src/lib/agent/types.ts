@@ -6,7 +6,21 @@ export type AgentToolName =
 	| "web_search"
 	| "fetch_url"
 	| "query_knowledge_base"
-	| "uploaded_file_context";
+	| "uploaded_file_context"
+	| "update_plan"
+	| "list_files"
+	| "read_file"
+	| "search_files"
+	| "write_file"
+	| "edit_file"
+	| "run_command";
+
+export type AgentPermissionLevel = "allow" | "ask" | "deny";
+
+export interface AgentPlanItem {
+	content: string;
+	status: "pending" | "in_progress" | "completed";
+}
 
 export interface AgentSource {
 	title: string;
@@ -22,6 +36,9 @@ export interface AgentTraceStep {
 	summary?: string;
 	toolName?: AgentToolName;
 	sources?: AgentSource[];
+	plan?: AgentPlanItem[];
+	approval?: "pending" | "approved" | "denied";
+	approvalDetail?: string;
 	createdAt: string;
 }
 
@@ -45,6 +62,15 @@ export interface AgentToolObservation {
 	content: string;
 	sources: AgentSource[];
 	error?: string;
+	plan?: AgentPlanItem[];
+}
+
+export interface AgentApprovalRequest {
+	id: string;
+	toolName: AgentToolName;
+	title: string;
+	summary: string;
+	detail?: string;
 }
 
 export interface AgentToolContext {
@@ -53,6 +79,7 @@ export interface AgentToolContext {
 	settings: ChatSettings;
 	kbId?: string;
 	uploadedFiles?: UploadedFile[];
+	commandsEnabled?: boolean;
 	signal?: AbortSignal;
 }
 
@@ -61,4 +88,5 @@ export interface AgentRunContext extends AgentToolContext {
 	messages: { role: string; content: string }[];
 	onTraceUpdate: (steps: AgentTraceStep[]) => void;
 	shouldStop: () => boolean;
+	requestApproval?: (request: AgentApprovalRequest) => Promise<boolean>;
 }

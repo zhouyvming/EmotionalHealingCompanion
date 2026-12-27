@@ -3,6 +3,7 @@ import { getToken } from "$lib/client/http";
 import {
 	findProvider,
 	getLocalOpenAIModelId,
+	getProviderModelId,
 	getLocalOpenAIProvider,
 	isLocalOpenAIModel
 } from "$lib/chat/openai";
@@ -57,7 +58,7 @@ export async function callAgentModel(options: {
 
 	const provider = findProvider(model);
 	if (provider) {
-		const actualModel = model.split("/").slice(1).join("/") || model;
+		const actualModel = getProviderModelId(model, provider);
 		const res = await fetch("/api/openai-compatible/chat", {
 			method: "POST",
 			headers: authHeaders(),
