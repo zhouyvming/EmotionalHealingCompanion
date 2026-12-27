@@ -1,6 +1,6 @@
 import { json } from "@sveltejs/kit";
 import { requireAuth, AuthError } from "$lib/server/auth";
-import { isPrivateUrl } from "$lib/utils";
+import { assertPublicHttpUrl } from "$lib/server/url-safety";
 
 function decodeHtml(value: string) {
 	return value
@@ -43,17 +43,22 @@ export async function POST({ request }: { request: Request }) {
 	try {
 		requireAuth(request);
 		const { url } = await request.json();
-		if (!url || !url.startsWith("http")) {
+		if (!url || typeof url !== "string" || !/^https?:\/\//i.test(url)) {
 			return json({ error: "无效的 URL" }, { status: 400 });
 		}
-		if (isPrivateUrl(url)) {
-			return json({ error: "不允许访问内网地址" }, { status: 403 });
+		let target: URL;
+		try {
+			target = await assertPublicHttpUrl(url);
+		} catch (error: any) {
+			const message = error?.message || "无效的 URL";
+			const status = /不允许|无法解析/.test(message) ? 403 : 400;
+			return json({ error: message }, { status });
 		}
 
 		const controller = new AbortController();
 		const timeout = setTimeout(() => controller.abort(), 10000);
 
-		const res = await fetch(url, {
+		const res = await fetch(target.toString(), {
 			signal: controller.signal,
 			redirect: "manual",
 			headers: { "User-Agent": "Mozilla/5.0 (compatible; OllamaWebUI/1.0)" }

@@ -77,10 +77,6 @@
 		target.value = "";
 	}
 
-	function updateParsedFile(index: number, parsed: UploadingFile) {
-		uploadingFiles = uploadingFiles.map((item, i) => (i === index ? parsed : item));
-	}
-
 	function processFile(file: File) {
 		if (file.size > 10 * 1024 * 1024) {
 			toast.error("文件过大（最大 10MB）");
@@ -96,10 +92,10 @@
 				parseStatus: file.type.startsWith("image/") ? "done" : "pending"
 			};
 			uploadingFiles = [...uploadingFiles, uploadedFile];
-			const fileIndex = uploadingFiles.length - 1;
 			toast.success("已上传文件");
 			if (!isImageFile(uploadedFile)) {
-				updateParsedFile(fileIndex, await parseUploadedFile(uploadedFile));
+				const parsed = await parseUploadedFile(uploadedFile);
+				uploadingFiles = uploadingFiles.map((item) => (item === uploadedFile ? parsed : item));
 			}
 		};
 		reader.readAsDataURL(file);
@@ -281,6 +277,7 @@
 							placeholder="发送消息"
 							bind:value={prompt}
 							on:keydown={(e) => {
+								if (e.isComposing || e.keyCode === 229) return;
 								if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
 									e.preventDefault();
 									if (prompt.trim() !== "" || uploadingFiles.length > 0) {

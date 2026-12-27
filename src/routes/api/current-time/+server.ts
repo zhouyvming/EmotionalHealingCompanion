@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import { requireAuth, AuthError } from "$lib/server/auth";
 
-const TIMEZONE_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+\-]+){1,3}$/;
+const TIMEZONE_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+\-]+){0,3}$/;
 
 async function fetchJson(url: string, timeoutMs = 8000) {
 	const controller = new AbortController();
@@ -26,7 +26,9 @@ export async function POST({ request }: { request: Request }) {
 		requireAuth(request);
 		const { timeZone } = await request.json().catch(() => ({}));
 		const selectedTimeZone =
-			typeof timeZone === "string" && TIMEZONE_RE.test(timeZone) ? timeZone : "Asia/Shanghai";
+			typeof timeZone === "string" && timeZone.length <= 64 && TIMEZONE_RE.test(timeZone)
+				? timeZone
+				: "Asia/Shanghai";
 
 		const worldTime = await fetchJson(
 			`https://worldtimeapi.org/api/timezone/${selectedTimeZone}`

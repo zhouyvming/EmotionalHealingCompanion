@@ -59,14 +59,20 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			return json({ error: "缺少文件信息" }, { status: 400 });
 		}
 
+		const base64 = String(data).includes(",") ? String(data).split(",")[1] : String(data);
+		const buffer = Buffer.from(base64, "base64");
+		if (buffer.length === 0) {
+			return json({ error: "文件内容为空" }, { status: 400 });
+		}
+		if (buffer.length > 10 * 1024 * 1024) {
+			return json({ error: "文件过大（最大 10MB）" }, { status: 413 });
+		}
+
 		const docId = uuidv4();
 		await pool.execute(
 			"INSERT INTO kb_documents (id, kb_id, filename, source_type, source_data, status) VALUES (?, ?, ?, ?, ?, 'pending')",
 			[docId, params.id, name, String(type || ""), String(data)]
 		);
-
-		const base64 = String(data).includes(",") ? String(data).split(",")[1] : String(data);
-		const buffer = Buffer.from(base64, "base64");
 
 		processDocument(params.id, docId, String(name), String(type || ""), buffer).catch((err) =>
 			console.error("[KB] document processing error:", err)

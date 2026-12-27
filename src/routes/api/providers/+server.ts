@@ -3,6 +3,7 @@ import { pool } from "$lib/server/db";
 import { requireAuth, AuthError, encryptApiKey, decryptApiKey } from "$lib/server/auth";
 import { safeJsonParse } from "$lib/utils";
 import { maskApiKey, isMaskedApiKey, normalizeProviderBaseUrl } from "$lib/server/providers";
+import { assertPublicHttpUrl } from "$lib/server/url-safety";
 import type { RowDataPacket } from "mysql2/promise";
 
 interface ProviderRow extends RowDataPacket {
@@ -63,6 +64,7 @@ export async function POST({ request }: { request: Request }) {
 				for (const p of providers) {
 					const name = String(p.name ?? "").trim();
 					const baseUrl = normalizeProviderBaseUrl(String(p.baseUrl ?? "").trim());
+					await assertPublicHttpUrl(baseUrl);
 					const rawApiKey = typeof p.apiKey === "string" ? p.apiKey.trim() : "";
 					const storedApiKey =
 						rawApiKey && !isMaskedApiKey(rawApiKey)

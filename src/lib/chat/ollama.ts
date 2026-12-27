@@ -264,6 +264,41 @@ export function createChatHandlers(ctx: () => ChatContext) {
 					onTitleSet(newTitle);
 					return;
 				}
+				const provider = findProvider(selectedModels[0]);
+				if (provider) {
+					const modelForTitle = selectedModels[0].split("/").slice(1).join("/") || selectedModels[0];
+					const res = await fetch("/api/openai-compatible/chat", {
+						method: "POST",
+						headers: ollamaHeaders(),
+						body: JSON.stringify({
+							providerId: provider.id,
+							payload: {
+								model: modelForTitle,
+								messages: [
+									{
+										role: "user",
+										content: `请根据以下对话内容生成一个简洁的标题（5个词以内）。\n语言规则：检测用户输入语言，标题使用相同语言。只回复标题文本。\n\n用户输入：${userPrompt}`
+									}
+								],
+								max_tokens: 20,
+								temperature: 0.3
+							}
+						})
+					})
+						.then(async (res) => {
+							if (!res.ok) throw await res.json();
+							return res.json();
+						})
+						.catch((error) => {
+							console.warn("[标题生成] 第三方 API 请求失败:", error);
+							return null;
+						});
+					const content = res?.choices?.[0]?.message?.content?.trim();
+					const newTitle = content ? content.slice(0, 50) : userPrompt.slice(0, 20);
+					await c().db.updateChatById(_chatId, { title: newTitle });
+					onTitleSet(newTitle);
+					return;
+				}
 				const modelForTitle = selectedModels[0].includes("/") ? null : selectedModels[0];
 				if (!modelForTitle) {
 					await c().db.updateChatById(_chatId, { title: userPrompt.slice(0, 50) });
@@ -563,8 +598,8 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		const needTitle = latestMessages.length === 2 || !c().title || c().title === "New Chat";
 		if (needTitle && latestMessages.at(1)?.content !== "" && !titleGuard.generated) {
 			titleGuard.generated = true;
-			window.history.replaceState(window.history.state, "", `/chat/${_chatId}`);
 			if (!curSettings.privacyMode) {
+				window.history.replaceState(window.history.state, "", `/chat/${_chatId}`);
 				await generateChatTitle(_chatId, userPrompt, onTitleSet);
 			}
 		}
@@ -633,72 +668,17 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		}
 	};
 
-	const submitAgentPrompt = async (
+	const runAgentTurn = async (
+		userMessageId: string,
 		userPrompt: string,
-		onTitleSet: (t: string) => void,
-		isNewChat: boolean
+		onTitleSet: (t: string) => void
 	) => {
 		const ctx = c();
-		const { selectedModels, messages, history, chatId, settings, db, chats, uploadingFiles } = ctx;
+		const { selectedModels, history, chatId, settings, db, chats, uploadingFiles } = ctx;
 		const model = selectedModels[0];
-
 		if (!model) {
 			toast.error("未选择模型");
 			return;
-		}
-		if (messages.length !== 0 && !messages.at(-1)?.done) {
-			return;
-		}
-
-		document.getElementById("chat-textarea")?.style.setProperty("height", "");
-
-		const userMessageId = uuidv4();
-		const userMessage: Message = {
-			id: userMessageId,
-			parentId: messages.length !== 0 ? messages.at(-1)!.id : null,
-			childrenIds: [],
-			role: "user",
-			content: userPrompt,
-			timestamp: datetimeNow()
-		};
-
-		if (uploadingFiles && uploadingFiles.length > 0) {
-			userMessage.images = uploadingFiles
-				.filter((f) => f.type.startsWith("image/"))
-				.map((f) => f.data);
-			const docs = uploadingFiles.filter((f) => !f.type.startsWith("image/"));
-			userMessage.files = docs.map((f) => ({
-				name: f.name,
-				type: f.type,
-				data: f.data,
-				parseStatus: f.parseStatus,
-				parseError: f.parseError
-			}));
-		}
-
-		if (messages.length !== 0) {
-			history.messages[messages.at(-1)!.id].childrenIds.push(userMessageId);
-		}
-		history.messages[userMessageId] = userMessage;
-		history.currentId = userMessageId;
-		ctx.notifyUpdate();
-
-		await tick();
-		if (isNewChat && c().messages.length === 1) {
-			if (!settings.privacyMode) {
-				await db.createNewChat({
-					id: chatId,
-					title: "New Chat",
-					models: selectedModels,
-					options: buildSavedChatOptions(settings, ctx.getKbId ? ctx.getKbId() : ctx.kbId, "agent"),
-					messages: c().messages,
-					history
-				});
-			}
-			window.history.replaceState(window.history.state, "", `/chat/${chatId}`);
-			if (!settings.privacyMode) {
-				await chats.set(await db.getChats());
-			}
 		}
 
 		const responseMessageId = uuidv4();
@@ -714,11 +694,12 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		};
 		history.messages[responseMessageId] = responseMessage;
 		history.messages[userMessageId].childrenIds = [
-			...history.messages[userMessageId].childrenIds,
+			...(history.messages[userMessageId].childrenIds ?? []),
 			responseMessageId
 		];
 		history.currentId = responseMessageId;
 		ctx.notifyUpdate();
+		await tick();
 
 		const controller = new AbortController();
 		if (!ctx.abortRefs) ctx.abortRefs = [];
@@ -797,6 +778,75 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		if (!curSettings.privacyMode) {
 			await chats.set(await db.getChats());
 		}
+	};
+
+	const submitAgentPrompt = async (
+		userPrompt: string,
+		onTitleSet: (t: string) => void,
+		isNewChat: boolean
+	) => {
+		const ctx = c();
+		const { selectedModels, messages, history, chatId, settings, db, chats, uploadingFiles } = ctx;
+		const model = selectedModels[0];
+
+		if (!model) {
+			toast.error("未选择模型");
+			return;
+		}
+		if (messages.length !== 0 && !messages.at(-1)?.done) {
+			return;
+		}
+
+		document.getElementById("chat-textarea")?.style.setProperty("height", "");
+
+		const userMessageId = uuidv4();
+		const userMessage: Message = {
+			id: userMessageId,
+			parentId: messages.length !== 0 ? messages.at(-1)!.id : null,
+			childrenIds: [],
+			role: "user",
+			content: userPrompt,
+			timestamp: datetimeNow()
+		};
+
+		if (uploadingFiles && uploadingFiles.length > 0) {
+			userMessage.images = uploadingFiles
+				.filter((f) => f.type.startsWith("image/"))
+				.map((f) => f.data);
+			const docs = uploadingFiles.filter((f) => !f.type.startsWith("image/"));
+			userMessage.files = docs.map((f) => ({
+				name: f.name,
+				type: f.type,
+				data: f.data,
+				parseStatus: f.parseStatus,
+				parseError: f.parseError
+			}));
+		}
+
+		if (messages.length !== 0) {
+			history.messages[messages.at(-1)!.id].childrenIds.push(userMessageId);
+		}
+		history.messages[userMessageId] = userMessage;
+		history.currentId = userMessageId;
+		ctx.notifyUpdate();
+
+		await tick();
+		if (isNewChat && c().messages.length === 1) {
+			if (!settings.privacyMode) {
+				await db.createNewChat({
+					id: chatId,
+					title: "New Chat",
+					models: selectedModels,
+					options: buildSavedChatOptions(settings, ctx.getKbId ? ctx.getKbId() : ctx.kbId, "agent"),
+					messages: c().messages,
+					history
+				});
+				window.history.replaceState(window.history.state, "", `/chat/${chatId}`);
+				await chats.set(await db.getChats());
+			}
+		}
+
+		await runAgentTurn(userMessageId, userPrompt, onTitleSet);
 	};
 
 	const submitPrompt = async (
@@ -885,9 +935,7 @@ export function createChatHandlers(ctx: () => ChatContext) {
 					messages: c().messages,
 					history
 				});
-			}
-			window.history.replaceState(window.history.state, "", `/chat/${_chatId}`);
-			if (!settings.privacyMode) {
+				window.history.replaceState(window.history.state, "", `/chat/${_chatId}`);
 				await chats.set(await db.getChats());
 			}
 		}
@@ -956,6 +1004,11 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		const { messages, history, chatId } = ctx;
 		if (messages.length !== 0 && messages.at(-1)?.done === true) {
 			const lastMsg = messages.at(-1);
+			const wasAgentReply = Boolean(
+				lastMsg?.role === "assistant" &&
+					(Array.isArray(lastMsg.agentTrace) ||
+						(typeof lastMsg.model === "string" && lastMsg.model.includes("· Agent")))
+			);
 			// 从 history 中移除旧的 AI 回复及其子分支
 			if (lastMsg && lastMsg.role === "assistant") {
 				delete history.messages[lastMsg.id];
@@ -968,8 +1021,13 @@ export function createChatHandlers(ctx: () => ChatContext) {
 			}
 			ctx.notifyUpdate();
 			await tick();
-			let userMessage = c().messages.at(-1)!;
-			await sendPrompt(userMessage.content, userMessage.id, chatId, onTitleSet);
+			const userMessage = c().messages.at(-1);
+			if (!userMessage) return;
+			if (wasAgentReply) {
+				await runAgentTurn(userMessage.id, userMessage.content, onTitleSet);
+			} else {
+				await sendPrompt(userMessage.content, userMessage.id, chatId, onTitleSet);
+			}
 		}
 	};
 
@@ -1000,12 +1058,21 @@ export function createChatHandlers(ctx: () => ChatContext) {
 		const message = history.messages[messageId];
 		if (!message || message.role !== "user") return;
 
+		const hadAgentReply = (message.childrenIds ?? []).some((childId: string) => {
+			const child = history.messages[childId];
+			return Boolean(
+				child &&
+					(Array.isArray(child.agentTrace) ||
+						(typeof child.model === "string" && child.model.includes("· Agent")))
+			);
+		});
+
 		const removeChildren = (id: string) => {
 			for (const childId of history.messages[id]?.childrenIds ?? []) {
 				removeChildren(childId);
 				delete history.messages[childId];
 			}
-			history.messages[id].childrenIds = [];
+			if (history.messages[id]) history.messages[id].childrenIds = [];
 		};
 		removeChildren(messageId);
 
@@ -1021,7 +1088,11 @@ export function createChatHandlers(ctx: () => ChatContext) {
 			});
 		}
 
-		await sendPrompt(newContent, messageId, chatId, onTitleSet);
+		if (hadAgentReply) {
+			await runAgentTurn(messageId, newContent, onTitleSet);
+		} else {
+			await sendPrompt(newContent, messageId, chatId, onTitleSet);
+		}
 	};
 
 	return {

@@ -2,6 +2,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/stores";
 	import toast from "svelte-french-toast";
+	import { sanitizeRedirectPath } from "$lib/utils";
 
 	let username = "";
 	let email = "";
@@ -10,14 +11,7 @@
 	let showPassword = false;
 	let loading = false;
 
-	$: redirect = sanitizeRedirect($page.url.searchParams.get("redirect"));
-
-	function sanitizeRedirect(path: string | null): string | null {
-		if (!path) return null;
-		// 仅允许站内相对路径
-		if (!path.startsWith("/") || path.startsWith("//")) return null;
-		return path;
-	}
+	$: redirect = sanitizeRedirectPath($page.url.searchParams.get("redirect"));
 
 	async function handleRegister() {
 		if (!username || !email || !password || !confirmPassword) {
@@ -45,7 +39,7 @@
 
 			if (res.ok) {
 				toast.success("注册成功，请登录");
-				const loginUrl = redirect ? `/login?redirect=${redirect}` : "/login";
+				const loginUrl = redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : "/login";
 				goto(loginUrl);
 			} else {
 				const data = await res.json();
@@ -181,7 +175,7 @@
 
 			<div class="text-center">
 				<a
-					href="/login{redirect ? `?redirect=${redirect}` : ''}"
+					href="/login{redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}"
 					class="inline-flex min-h-[32px] items-center text-sm text-rose-500 hover:text-rose-600"
 				>
 					已有账号？立即登录

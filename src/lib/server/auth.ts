@@ -70,6 +70,13 @@ export function signToken(payload: { userId: number | null; username: string }):
 	return `${header}.${body}.${signature}`;
 }
 
+function timingSafeStringEqual(a: string, b: string): boolean {
+	const bufA = Buffer.from(a);
+	const bufB = Buffer.from(b);
+	if (bufA.length !== bufB.length) return false;
+	return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function verifyToken(token: string): TokenPayload | null {
 	try {
 		const parts = token.split(".");
@@ -82,11 +89,11 @@ export function verifyToken(token: string): TokenPayload | null {
 			.update(`${header}.${body}`)
 			.digest("base64url");
 
-		if (signature !== expectedSig) return null;
+		if (!timingSafeStringEqual(signature, expectedSig)) return null;
 
 		const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as TokenPayload;
 
-		if (payload.exp < Math.floor(Date.now() / 1000)) return null;
+		if (typeof payload.exp !== "number" || payload.exp < Math.floor(Date.now() / 1000)) return null;
 
 		return payload;
 	} catch {

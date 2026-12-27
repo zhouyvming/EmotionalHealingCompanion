@@ -49,7 +49,12 @@
 
 	const getCurrentUsername = () => {
 		const userStr = localStorage.getItem("user");
-		return userStr ? JSON.parse(userStr).username : "guest";
+		if (!userStr) return "guest";
+		try {
+			return JSON.parse(userStr).username || "guest";
+		} catch {
+			return "guest";
+		}
 	};
 
 	const getLocalModelProvider = () => $settings?.localModelProvider ?? "ollama";
@@ -70,6 +75,11 @@
 
 		try {
 			const oldDB = await openDB("Chats");
+			if (!oldDB.objectStoreNames.contains("chats")) {
+				oldDB.close();
+				localStorage.setItem(MIGRATION_KEY, "true");
+				return;
+			}
 			const allChats = await oldDB.getAll("chats");
 			oldDB.close();
 
@@ -173,12 +183,30 @@
 
 	const syncProviders = async () => {
 		try {
+			const username = getCurrentUsername();
 			const providers = await api("/api/providers");
 			if (providers.length > 0) {
 				localStorage.setItem("apiProviders", JSON.stringify(providers));
-			} else {
-				localStorage.removeItem("apiProviders");
+				localStorage.setItem("apiProvidersOwner", username);
+				return;
 			}
+			const local = JSON.parse(localStorage.getItem("apiProviders") ?? "[]");
+			const owner = localStorage.getItem("apiProvidersOwner");
+			if (Array.isArray(local) && local.length > 0 && (!owner || owner === username)) {
+				// 服务端为空且本地配置属于当前用户（或旧版本无归属标记）：同步到服务端
+				await api("/api/providers", {
+					method: "POST",
+					body: JSON.stringify({ providers: local })
+				});
+				const synced = await api("/api/providers");
+				if (Array.isArray(synced) && synced.length > 0) {
+					localStorage.setItem("apiProviders", JSON.stringify(synced));
+					localStorage.setItem("apiProvidersOwner", username);
+					return;
+				}
+			}
+			localStorage.removeItem("apiProviders");
+			localStorage.removeItem("apiProvidersOwner");
 		} catch {
 			/* network error, keep localStorage copy */
 		}
@@ -186,14 +214,28 @@
 
 	const syncSettings = async () => {
 		try {
+			const username = getCurrentUsername();
 			const remote = await api("/api/user/settings");
 			if (remote && Object.keys(remote).length > 0) {
 				localStorage.setItem("settings", JSON.stringify(remote));
+				localStorage.setItem("settingsOwner", username);
 				if (remote.theme) localStorage.theme = remote.theme;
 				if (remote.fontSize) localStorage.setItem("fontSize", remote.fontSize);
 				settings.set(remote);
+				return;
+			}
+			const local = JSON.parse(localStorage.getItem("settings") ?? "{}");
+			const owner = localStorage.getItem("settingsOwner");
+			if (local && Object.keys(local).length > 0 && (!owner || owner === username)) {
+				await api("/api/user/settings", {
+					method: "PUT",
+					body: JSON.stringify({ settings: local })
+				});
+				localStorage.setItem("settingsOwner", username);
+				settings.set(local);
 			} else {
 				localStorage.removeItem("settings");
+				localStorage.removeItem("settingsOwner");
 				settings.set({});
 			}
 		} catch {
@@ -235,7 +277,16 @@
 				}));
 			},
 			exportChats: async () => {
-				return api(`/api/chats`);
+				const list = await api("/api/chats?limit=500");
+				const detailed: any[] = [];
+				for (const item of list) {
+					try {
+						detailed.push(await api(`/api/chats/${item.id}`));
+					} catch {
+						detailed.push(item);
+					}
+				}
+				return detailed;
 			},
 			addChats: async (_chats: any[]) => {
 				for (const chat of _chats) {

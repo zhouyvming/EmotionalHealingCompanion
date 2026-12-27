@@ -27,6 +27,7 @@
 	const saveSettings = async (updated: Record<string, any>) => {
 		await settings.set({ ...$settings, ...updated });
 		localStorage.setItem("settings", JSON.stringify($settings));
+		if ($user?.username) localStorage.setItem("settingsOwner", $user.username);
 	};
 
 	let selectedTab = "general";
@@ -100,6 +101,7 @@
 			if (res.ok) {
 				providers = await res.json();
 				localStorage.setItem("apiProviders", JSON.stringify(providers));
+				if ($user?.username) localStorage.setItem("apiProvidersOwner", $user.username);
 			}
 			refreshAllModels();
 		} catch (error: any) {
@@ -226,10 +228,12 @@
 	};
 
 	const saveTtsSettings = async () => {
-		await saveSettings({
-			ttsRate: Number(ttsRate),
-			ttsVolume: Number(ttsVolume)
-		});
+		const updated = { ...$settings, ttsRate: Number(ttsRate), ttsVolume: Number(ttsVolume) };
+		await saveSettings(updated);
+		authFetch("/api/user/settings", {
+			method: "PUT",
+			body: JSON.stringify({ settings: updated })
+		}).catch(() => {});
 	};
 
 	// Advanced

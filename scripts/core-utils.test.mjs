@@ -7,37 +7,10 @@ const {
 	normalizeOllamaApiBaseUrl,
 	toUserOllamaApiBaseUrl
 } = await import("../src/lib/constants.ts");
-
-function isPrivateUrl(urlString) {
-	try {
-		const u = new URL(urlString);
-		const blocked = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "169.254.169.254"];
-		if (blocked.includes(u.hostname)) return true;
-		const blocks = [
-			"10.",
-			"172.16.",
-			"172.17.",
-			"172.18.",
-			"172.19.",
-			"172.20.",
-			"172.21.",
-			"172.22.",
-			"172.23.",
-			"172.24.",
-			"172.25.",
-			"172.26.",
-			"172.27.",
-			"172.28.",
-			"172.29.",
-			"172.30.",
-			"172.31.",
-			"192.168."
-		];
-		return blocks.some((block) => u.hostname.startsWith(block));
-	} catch {
-		return true;
-	}
-}
+const { isPrivateUrl, safeJsonParse, sanitizeRedirectPath } = await import(
+	"../src/lib/utils/index.ts"
+);
+const { compressContext } = await import("../src/lib/chat/context.ts");
 
 function chunkText(text, chunkSize = 500, overlap = 50) {
 	const clean = text
@@ -55,22 +28,38 @@ function chunkText(text, chunkSize = 500, overlap = 50) {
 	return chunks;
 }
 
-function safeJsonParse(val, fallback) {
-	if (val == null) return fallback;
-	if (typeof val === "object") return val;
-	try {
-		return JSON.parse(val);
-	} catch {
-		return fallback;
-	}
-}
-
 test("private URL detection blocks local and RFC1918 ranges", () => {
 	assert.equal(isPrivateUrl("http://localhost:11434"), true);
 	assert.equal(isPrivateUrl("http://127.0.0.1:3000"), true);
+	assert.equal(isPrivateUrl("http://127.0.0.2"), true);
 	assert.equal(isPrivateUrl("http://192.168.1.10"), true);
 	assert.equal(isPrivateUrl("https://api.example.com/v1"), false);
 	assert.equal(isPrivateUrl("not a url"), true);
+});
+
+test("private URL detection covers IPv6, mapped addresses and special hosts", () => {
+	assert.equal(isPrivateUrl("http://[::1]:8080"), true);
+	assert.equal(isPrivateUrl("http://[::ffff:127.0.0.1]/"), true);
+	assert.equal(isPrivateUrl("http://[fd00::1]/"), true);
+	assert.equal(isPrivateUrl("http://[fe80::1]/"), true);
+	assert.equal(isPrivateUrl("http://localhost./"), true);
+	assert.equal(isPrivateUrl("http://api.localhost/"), true);
+	assert.equal(isPrivateUrl("http://intranet/"), true);
+	assert.equal(isPrivateUrl("http://2130706433/"), true);
+	assert.equal(isPrivateUrl("http://100.64.0.1/"), true);
+	assert.equal(isPrivateUrl("http://10.0.0.1/"), true);
+	assert.equal(isPrivateUrl("http://172.31.255.255/"), true);
+	assert.equal(isPrivateUrl("http://169.254.169.254/latest"), true);
+	assert.equal(isPrivateUrl("http://8.8.8.8/"), false);
+	assert.equal(isPrivateUrl("https://[2606:4700:4700::1111]/"), false);
+});
+
+test("sanitizeRedirectPath only allows internal relative paths", () => {
+	assert.equal(sanitizeRedirectPath("/chat/123?x=1"), "/chat/123?x=1");
+	assert.equal(sanitizeRedirectPath("//evil.com"), null);
+	assert.equal(sanitizeRedirectPath("/\\evil.com"), null);
+	assert.equal(sanitizeRedirectPath("https://evil.com"), null);
+	assert.equal(sanitizeRedirectPath(null), null);
 });
 
 test("safeJsonParse returns fallback for invalid input", () => {
@@ -82,6 +71,28 @@ test("safeJsonParse returns fallback for invalid input", () => {
 test("chunkText produces overlapping chunks", () => {
 	const chunks = chunkText("abcdefghijklmnopqrstuvwxyz", 10, 2);
 	assert.deepEqual(chunks.slice(0, 3), ["abcdefghij", "ijklmnopqr", "qrstuvwxyz"]);
+});
+
+test("compressContext keeps all messages when within limit", () => {
+	const messages = [{ content: "hello" }, { content: "world" }];
+	const result = compressContext(messages, 10, 1000);
+	assert.equal(result.messages, messages);
+	assert.equal(result.truncated, 0);
+});
+
+test("compressContext reports the number of dropped messages", () => {
+	const messages = Array.from({ length: 10 }, () => ({ content: "x".repeat(100) }));
+	const result = compressContext(messages, 0, 100);
+	assert.equal(result.truncated, 9);
+	assert.equal(result.messages.length, 1);
+	assert.equal(result.messages[0], messages[9]);
+});
+
+test("compressContext does not report truncation when only system prompt exceeds budget", () => {
+	const messages = [{ content: "short" }];
+	const result = compressContext(messages, 10000, 100);
+	assert.equal(result.truncated, 0);
+	assert.equal(result.messages, messages);
 });
 
 test("default Ollama API base is same-origin for cloud deployments", () => {

@@ -19,8 +19,8 @@ interface ChatRow extends RowDataPacket {
 export async function GET({ url, request }: { url: URL; request: Request }) {
 	try {
 		const auth = requireAuth(request);
-		const limit = parseInt(url.searchParams.get("limit") ?? "100") || 100;
-		const offset = parseInt(url.searchParams.get("offset") ?? "0") || 0;
+		const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "100") || 100, 1), 500);
+		const offset = Math.max(parseInt(url.searchParams.get("offset") ?? "0") || 0, 0);
 
 		const [rows] = await pool.query<ChatRow[]>(
 			"SELECT id, title, models, timestamp FROM chats WHERE username = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?",

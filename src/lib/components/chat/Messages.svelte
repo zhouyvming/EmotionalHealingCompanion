@@ -245,7 +245,7 @@
 		}
 		stopTtsAudio();
 		const div = document.createElement("div");
-		div.innerHTML = message.content;
+		div.innerHTML = DOMPurify.sanitize(message.content || "");
 		const plainText = (div.textContent || "").trim().slice(0, 2000);
 		if (!plainText) {
 			toast.error("朗读文本为空");
@@ -279,7 +279,8 @@
 	const showPreviousMessage = async (message: any) => {
 		let messageId: string | null = null;
 		if (message.parentId !== null) {
-			const siblings = history.messages[message.parentId].childrenIds;
+			const siblings = history.messages[message.parentId]?.childrenIds;
+			if (!siblings?.length) return;
 			messageId = siblings[Math.max(siblings.indexOf(message.id) - 1, 0)];
 		} else {
 			const childrenIds = Object.values(history.messages)
@@ -304,7 +305,8 @@
 	const showNextMessage = async (message: any) => {
 		let messageId: string | null = null;
 		if (message.parentId !== null) {
-			const siblings = history.messages[message.parentId].childrenIds;
+			const siblings = history.messages[message.parentId]?.childrenIds;
+			if (!siblings?.length) return;
 			messageId = siblings[Math.min(siblings.indexOf(message.id) + 1, siblings.length - 1)];
 		} else {
 			const childrenIds = Object.values(history.messages)
@@ -365,10 +367,6 @@
 		await submitPrompt(prompt.trim());
 	}
 
-	function updateWelcomeParsedFile(index: number, parsed: UploadingFile) {
-		uploadingFiles = uploadingFiles.map((item, i) => (i === index ? parsed : item));
-	}
-
 	function handleWelcomeFile(e: Event) {
 		const target = e.target as HTMLInputElement;
 		const files = target.files;
@@ -388,10 +386,12 @@
 					parseStatus: file.type.startsWith("image/") ? "done" : "pending"
 				};
 				uploadingFiles = [...uploadingFiles, uploadedFile];
-				const fileIndex = uploadingFiles.length - 1;
 				toast.success("已上传文件");
 				if (!isImageFile(uploadedFile)) {
-					updateWelcomeParsedFile(fileIndex, await parseUploadedFile(uploadedFile));
+					const parsed = await parseUploadedFile(uploadedFile);
+					uploadingFiles = uploadingFiles.map((item) =>
+						item === uploadedFile ? parsed : item
+					);
 				}
 			};
 			reader.readAsDataURL(file);
@@ -475,6 +475,7 @@
 					rows="2"
 					bind:value={prompt}
 					on:keydown={(e) => {
+						if (e.isComposing || e.keyCode === 229) return;
 						if (e.key === "Enter" && !e.shiftKey) {
 							e.preventDefault();
 							handleWelcomeSend();

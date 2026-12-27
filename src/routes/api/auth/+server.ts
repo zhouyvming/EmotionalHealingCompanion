@@ -19,6 +19,11 @@ interface User extends RowDataPacket {
 
 function checkRateLimit(ip: string): boolean {
 	const now = Date.now();
+	if (rateLimitMap.size > 1000) {
+		for (const [key, entry] of rateLimitMap) {
+			if (now >= entry.resetAt) rateLimitMap.delete(key);
+		}
+	}
 	const entry = rateLimitMap.get(ip);
 	if (entry && now < entry.resetAt && entry.count >= RATE_LIMIT_MAX) {
 		return false;
@@ -31,13 +36,31 @@ function checkRateLimit(ip: string): boolean {
 	return true;
 }
 
-export async function POST({ request }: { request: Request }) {
-	const { action, username, password, email } = await request.json();
-	const ip = request.headers.get("x-forwarded-for") || "unknown";
+export async function POST({
+	request,
+	getClientAddress
+}: {
+	request: Request;
+	getClientAddress: () => string;
+}) {
+	const body = await request.json().catch(() => ({}));
+	const { action, username, password, email } = body;
+	if (typeof username !== "string" || !username.trim() || typeof password !== "string" || !password) {
+		return json({ error: "请输入用户名和密码" }, { status: 400 });
+	}
+	let ip = "unknown";
+	try {
+		ip = getClientAddress();
+	} catch {
+		ip = request.headers.get("x-forwarded-for") || "unknown";
+	}
 
 	if (action === "register") {
 		if (!checkRateLimit(ip)) {
 			return json({ error: "操作过于频繁，请稍后重试" }, { status: 429 });
+		}
+		if (typeof email !== "string" || !email.trim()) {
+			return json({ error: "请输入邮箱" }, { status: 400 });
 		}
 
 		try {

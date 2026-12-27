@@ -46,6 +46,12 @@ export async function POST({ request }: { request: Request }) {
 			return json({ error: "请输入知识库名称" }, { status: 400 });
 		}
 
+		const rawChunkSize = Number(chunk_size);
+		const safeChunkSize =
+			Number.isFinite(rawChunkSize) && rawChunkSize >= 100 && rawChunkSize <= 5000
+				? Math.floor(rawChunkSize)
+				: 500;
+
 		const id = uuidv4();
 		await pool.execute(
 			"INSERT INTO knowledge_bases (id, username, name, embedding_model, chunk_size) VALUES (?, ?, ?, ?, ?)",
@@ -54,7 +60,7 @@ export async function POST({ request }: { request: Request }) {
 				auth.username,
 				name.trim(),
 				embedding_model || "nomic-embed-text",
-				chunk_size || 500
+				safeChunkSize
 			]
 		);
 

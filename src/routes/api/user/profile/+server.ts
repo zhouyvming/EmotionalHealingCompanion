@@ -101,31 +101,35 @@ export async function PUT({ request }: { request: Request }) {
 			const usernameChanged = newUsername !== undefined && newUsername !== username;
 
 			if (updates.length > 0) {
-				params.push(username);
-				await pool.execute(`UPDATE users SET ${updates.join(", ")} WHERE username = ?`, params);
+				const conn = await pool.getConnection();
+				try {
+					await conn.beginTransaction();
+					params.push(username);
+					await conn.execute(`UPDATE users SET ${updates.join(", ")} WHERE username = ?`, params);
 
-				// 如果用户名变更，同步更新 chats 表中的 username
-				if (usernameChanged && newUsername) {
-					await pool.execute("UPDATE chats SET username = ? WHERE username = ?", [
-						newUsername,
-						username
-					]);
-					await pool.execute("UPDATE api_providers SET username = ? WHERE username = ?", [
-						newUsername,
-						username
-					]);
-					await pool.execute("UPDATE mood_history SET username = ? WHERE username = ?", [
-						newUsername,
-						username
-					]);
-					await pool.execute("UPDATE advice_table SET username = ? WHERE username = ?", [
-						newUsername,
-						username
-					]);
-					await pool.execute("UPDATE feedback_table SET username = ? WHERE username = ?", [
-						newUsername,
-						username
-					]);
+					// 如果用户名变更，同步更新所有 username 归属表
+					if (usernameChanged && newUsername) {
+						const userTables = [
+							"chats",
+							"api_providers",
+							"mood_history",
+							"advice_table",
+							"feedback_table",
+							"knowledge_bases"
+						];
+						for (const table of userTables) {
+							await conn.execute(`UPDATE ${table} SET username = ? WHERE username = ?`, [
+								newUsername,
+								username
+							]);
+						}
+					}
+					await conn.commit();
+				} catch (error) {
+					await conn.rollback();
+					throw error;
+				} finally {
+					conn.release();
 				}
 			}
 

@@ -433,8 +433,8 @@ export async function sendPromptOpenAI(
 	const needTitle = latestMessages.length === 2 || !getTitle() || getTitle() === "New Chat";
 	if (needTitle && latestMessages.at(1)?.content !== "" && !titleGuard.generated) {
 		titleGuard.generated = true;
-		window.history.replaceState(window.history.state, "", `/chat/${_chatId}`);
 		if (!curSettings.privacyMode) {
+			window.history.replaceState(window.history.state, "", `/chat/${_chatId}`);
 			await generateOpenAITitle(provider, model, userPrompt, _chatId, onTitleSet, settings, ctx);
 		}
 	}

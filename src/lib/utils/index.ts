@@ -1,24 +1,67 @@
 import { v4 as uuidv4 } from "uuid";
 
+const PRIVATE_HOSTNAMES = new Set(["localhost", "localhost.localdomain"]);
+
+const parseIPv4 = (host: string): number[] | null => {
+	const parts = host.split(".");
+	if (parts.length !== 4) return null;
+	const nums = parts.map((part) => (part === "" ? NaN : Number(part)));
+	if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+	return nums;
+};
+
+const isPrivateIPv4 = (parts: number[]) => {
+	const [a, b] = parts;
+	if (a === 0 || a === 10 || a === 127) return true;
+	if (a === 100 && b >= 64 && b <= 127) return true;
+	if (a === 169 && b === 254) return true;
+	if (a === 172 && b >= 16 && b <= 31) return true;
+	if (a === 192 && b === 168) return true;
+	return false;
+};
+
+const isPrivateIPv6 = (hostname: string) => {
+	const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+	if (host === "::1" || host === "::") return true;
+	if (/^fe[89ab][0-9a-f]:/.test(host) || /^f[cd][0-9a-f]{2}:/.test(host)) return true;
+	const mapped = host.match(/^::ffff:(.+)$/);
+	if (!mapped) return false;
+	const rest = mapped[1];
+	if (rest.includes(".")) {
+		const parts = parseIPv4(rest);
+		return parts ? isPrivateIPv4(parts) : true;
+	}
+	const hex = rest.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+	if (!hex) return false;
+	const high = parseInt(hex[1], 16);
+	const low = parseInt(hex[2], 16);
+	return isPrivateIPv4([high >> 8, high & 255, low >> 8, low & 255]);
+};
+
 export const isPrivateUrl = (urlString: string): boolean => {
 	try {
 		const u = new URL(urlString);
-		const BLOCKED = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "169.254.169.254"];
-		if (BLOCKED.includes(u.hostname)) return true;
-		const blocks = [
-			"10.",
-			"172.16.", "172.17.", "172.18.", "172.19.", "172.20.",
-			"172.21.", "172.22.", "172.23.", "172.24.", "172.25.",
-			"172.26.", "172.27.", "172.28.", "172.29.", "172.30.",
-			"172.31.", "192.168."
-		];
-		for (const b of blocks) {
-			if (u.hostname.startsWith(b)) return true;
-		}
+		let host = u.hostname.toLowerCase();
+		if (host.startsWith("[") || host.includes(":")) return isPrivateIPv6(host);
+		host = host.replace(/\.+$/, "");
+		if (!host) return true;
+		if (PRIVATE_HOSTNAMES.has(host) || host.endsWith(".localhost")) return true;
+		const ipv4 = parseIPv4(host);
+		if (ipv4) return isPrivateIPv4(ipv4);
+		// 单标签主机名（如 intranet、redis）通常只能在内网解析
+		if (!host.includes(".")) return true;
 		return false;
 	} catch {
 		return true;
 	}
+};
+
+export const sanitizeRedirectPath = (path: string | null): string | null => {
+	if (!path) return null;
+	// 仅允许站内相对路径，阻止协议相对、反斜杠和控制字符绕过
+	if (!path.startsWith("/") || path.startsWith("//")) return null;
+	if (path.includes("\\") || /[\u0000-\u001f\u007f]/.test(path)) return null;
+	return path;
 };
 
 const padDatePart = (value: number) => String(value).padStart(2, "0");

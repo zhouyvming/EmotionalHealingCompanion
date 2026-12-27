@@ -2,6 +2,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/stores";
 	import toast from "svelte-french-toast";
+	import { sanitizeRedirectPath } from "$lib/utils";
 
 	let username = "";
 	let password = "";
@@ -11,10 +12,8 @@
 	$: redirect = sanitizeRedirect($page.url.searchParams.get("redirect"));
 
 	function sanitizeRedirect(path: string | null): string {
-		if (!path) return "/";
 		// 仅允许站内相对路径，阻止 Open Redirect 攻击
-		if (!path.startsWith("/") || path.startsWith("//")) return "/";
-		return path;
+		return sanitizeRedirectPath(path) ?? "/";
 	}
 
 	async function handleLogin() {
@@ -142,7 +141,7 @@
 
 			<div class="text-center">
 				<a
-					href="/register{redirect ? `?redirect=${redirect}` : ''}"
+					href="/register{redirect !== '/' ? `?redirect=${encodeURIComponent(redirect)}` : ''}"
 					class="inline-flex min-h-[32px] items-center text-sm text-rose-500 hover:text-rose-600"
 				>
 					还没有账号？立即注册

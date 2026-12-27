@@ -172,6 +172,7 @@
 						bind:value={editTitle}
 						class="min-w-0 flex-1 border-b border-gray-300 bg-transparent px-1 py-0.5 text-sm outline-none focus:border-gray-500 dark:border-gray-700 dark:focus:border-gray-500"
 						on:keydown={(e) => {
+							if (e.isComposing || e.keyCode === 229) return;
 							if (e.key === "Enter") confirmRename();
 							if (e.key === "Escape") cancelRename();
 						}}

@@ -3,6 +3,7 @@ import { requireAuth, AuthError } from "$lib/server/auth";
 import { parseByExtension } from "$lib/server/knowledge-base";
 
 const MAX_TEXT_LENGTH = 120000;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const dataToBuffer = (data: string) => {
 	const base64 = data.includes(",") ? data.split(",")[1] : data;
@@ -20,6 +21,12 @@ export async function POST({ request }: { request: Request }) {
 		}
 
 		const buffer = dataToBuffer(data);
+		if (buffer.length === 0) {
+			return json({ error: "文件内容为空" }, { status: 400 });
+		}
+		if (buffer.length > MAX_FILE_BYTES) {
+			return json({ error: "文件过大（最大 10MB）" }, { status: 413 });
+		}
 		const content = trimText(await parseByExtension(String(name), String(type), buffer));
 		if (!content) {
 			return json({ error: "未能从文件中提取文本内容" }, { status: 422 });
