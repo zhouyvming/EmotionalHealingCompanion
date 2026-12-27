@@ -189,6 +189,13 @@ Tool call:
 {"action":"tool_call","tool":"web_search","arguments":{"query":"...","freshness":"day"},"reason":"..."}
 Final answer:
 {"action":"final_answer","answer":"..."}
+For final_answer, the "answer" string itself is shown to the user as Markdown:
+- Start with a direct conclusion.
+- List the key evidence when tools were used.
+- Include source links, filenames, or titles from tool observations when available.
+- If sources are missing, weak, or contradictory, say so explicitly.
+- Never invent facts that are absent from the tool observations.
+- Write in the user's language and keep a warm, supportive tone.
 ${parseHint}`;
 }
 

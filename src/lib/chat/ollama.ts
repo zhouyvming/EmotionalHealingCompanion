@@ -755,10 +755,13 @@ export function createChatHandlers(ctx: () => ChatContext) {
 			responseMessage.done = true;
 			c().notifyUpdate();
 		} catch (error: any) {
-			responseMessage.error = true;
 			responseMessage.done = true;
-			responseMessage.content =
-				error?.name === "AbortError" ? "Agent 已停止。" : error.message || "Agent 执行失败";
+			if (error?.name === "AbortError") {
+				responseMessage.content = responseMessage.content || "Agent 已停止。";
+			} else {
+				responseMessage.error = true;
+				responseMessage.content = error?.message || "Agent 执行失败";
+			}
 			c().notifyUpdate();
 		} finally {
 			c().stopRef.value = false;

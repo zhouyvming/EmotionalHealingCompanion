@@ -237,7 +237,10 @@ export async function executeAgentTool(
 
 		return errorObservation(action.tool, "未知工具");
 	} catch (error: any) {
-		const message = error?.name === "AbortError" ? "工具调用超时或已停止" : error.message || "工具调用失败";
+		if (context.signal?.aborted) {
+			throw new DOMException("Agent stopped", "AbortError");
+		}
+		const message = error?.name === "AbortError" ? "工具调用超时" : error.message || "工具调用失败";
 		return errorObservation(action.tool, message);
 	}
 }

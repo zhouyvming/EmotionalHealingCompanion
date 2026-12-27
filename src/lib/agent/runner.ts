@@ -8,6 +8,11 @@ import {
 } from "$lib/agent/core";
 import { callAgentModel } from "$lib/agent/model";
 import { executeAgentTool } from "$lib/agent/tools";
+import {
+	DEFAULT_SYSTEM_PROMPT,
+	EMOTION_GUIDANCE,
+	MARKDOWN_INSTRUCTION
+} from "$lib/chat/prompts";
 import { isCurrentTimeQuery, isRealtimeInfoQuery } from "$lib/chat/time";
 import type {
 	AgentRunContext,
@@ -15,6 +20,27 @@ import type {
 	AgentToolCallAction,
 	AgentToolObservation
 } from "$lib/agent/types";
+import type { ChatSettings } from "$lib/types/chat";
+
+function stoppedError() {
+	return new DOMException("Agent stopped", "AbortError");
+}
+
+function isAbortLike(error: unknown) {
+	return Boolean(error) && (error as { name?: string }).name === "AbortError";
+}
+
+function isStopped(context: AgentRunContext, error?: unknown) {
+	return Boolean(context.shouldStop() || context.signal?.aborted || isAbortLike(error));
+}
+
+function buildAgentPersonaPrompt(settings: ChatSettings) {
+	let prompt = settings.systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
+	if (settings.emotionSensing !== false) {
+		prompt = `${prompt}\n\n${EMOTION_GUIDANCE}`;
+	}
+	return prompt;
+}
 
 function updateStep(steps: AgentTraceStep[], id: string, patch: Partial<AgentTraceStep>) {
 	return steps.map((step) => (step.id === id ? { ...step, ...patch } : step));
@@ -52,8 +78,9 @@ async function decideAction(
 		messages: [
 			{
 				role: "system",
-				content:
-					"You are a tool-using agent. You must return one valid JSON object and no extra text."
+				content: `${buildAgentPersonaPrompt(
+					context.settings
+				)}\n\nYou are a tool-using agent inside an emotional support chat app. Regardless of the persona above, you must return one valid JSON object and no extra text.`
 			},
 			...context.messages,
 			{ role: "user", content: prompt }
@@ -79,6 +106,8 @@ async function runToolStep(
 	action: AgentToolCallAction,
 	reason: string
 ) {
+	if (isStopped(context)) throw stoppedError();
+
 	const toolStep = createTraceStep({
 		type: "tool",
 		status: "running",
@@ -89,7 +118,17 @@ async function runToolStep(
 	steps = [...steps, toolStep];
 	context.onTraceUpdate(steps);
 
-	const observation = await executeAgentTool(action, context);
+	let observation: AgentToolObservation;
+	try {
+		observation = await executeAgentTool(action, context);
+	} catch (error) {
+		if (isStopped(context, error)) {
+			steps = updateStep(steps, toolStep.id, { status: "error", summary: "已停止执行" });
+			context.onTraceUpdate(steps);
+			throw stoppedError();
+		}
+		throw error;
+	}
 	observations.push(observation);
 	steps = updateStep(steps, toolStep.id, {
 		status: observation.error ? "error" : "done",
@@ -196,15 +235,17 @@ export async function runAgent(context: AgentRunContext) {
 	}
 
 	for (let i = 0; i < AGENT_MAX_STEPS; i++) {
-		if (context.shouldStop()) throw new DOMException("Agent stopped", "AbortError");
+		if (isStopped(context)) throw stoppedError();
 
 		let action;
 		try {
 			action = await decideAction(context, observations);
 		} catch (error: any) {
+			if (isStopped(context, error)) throw stoppedError();
 			try {
 				action = await decideAction(context, observations, error.message || "Invalid JSON");
 			} catch (secondError: any) {
+				if (isStopped(context, secondError)) throw stoppedError();
 				steps = appendStep(
 					steps,
 					{
@@ -251,7 +292,9 @@ export async function runAgent(context: AgentRunContext) {
 		messages: [
 			{
 				role: "system",
-				content: "你是信息整理型 Agent，请基于工具结果输出可靠、清晰、带来源的 Markdown 答案。"
+				content: `${buildAgentPersonaPrompt(
+					context.settings
+				)}\n\n${MARKDOWN_INSTRUCTION}\n你是信息整理型 Agent，请基于工具结果输出可靠、清晰、带来源的 Markdown 答案。`
 			},
 			...context.messages,
 			{ role: "user", content: finalPrompt }

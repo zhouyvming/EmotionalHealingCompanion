@@ -97,3 +97,31 @@ test("isWeatherQuery detects Chinese weather questions", () => {
 	assert.equal(isWeatherQuery("帮我查一下北京气温"), true);
 	assert.equal(isWeatherQuery("总结这段代码"), false);
 });
+
+test("parseAgentAction rejects empty final answers and normalizes arguments", () => {
+	assert.throws(
+		() => parseAgentAction('{"action":"final_answer","answer":"   "}'),
+		/non-empty answer/
+	);
+	assert.deepEqual(
+		parseAgentAction('{"action":"tool_call","tool":"web_search","arguments":"not-an-object"}'),
+		{
+			action: "tool_call",
+			tool: "web_search",
+			arguments: {},
+			reason: undefined
+		}
+	);
+});
+
+test("buildAgentDecisionPrompt guides final_answer formatting and sourcing", () => {
+	const prompt = buildAgentDecisionPrompt({
+		userPrompt: "最近有什么新闻？",
+		observations: [],
+		hasKnowledgeBase: false,
+		hasUploadedFiles: false
+	});
+	assert.ok(prompt.includes("the \"answer\" string itself is shown to the user as Markdown"));
+	assert.ok(prompt.includes("Never invent facts that are absent from the tool observations"));
+	assert.ok(prompt.includes("Include source links"));
+});
