@@ -223,14 +223,14 @@
 	};
 </script>
 
-<div class="ui-page flex justify-center {$sidebarOpen ? 'ml-[260px]' : ''}">
+<div class="ui-page flex w-full min-w-0 flex-1 justify-center {$sidebarOpen ? 'ml-[260px]' : ''}">
 	<div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
 		<!-- 个人信息卡片 -->
 		<div class="ui-card p-6">
 			<div class="flex items-center gap-5">
 				<div class="relative flex-shrink-0">
 					<div
-						class="w-20 h-20 rounded-full bg-rose-100 dark:bg-gray-800 overflow-hidden flex items-center justify-center"
+						class="flex h-20 w-20 items-center justify-center overflow-hidden rounded-3xl bg-rose-100 ring-4 ring-white shadow-soft dark:bg-gray-800 dark:ring-gray-800/60 dark:shadow-none"
 					>
 						{#if $user?.avatar}
 							<img src={$user.avatar} alt="avatar" class="w-full h-full object-cover" />
@@ -253,7 +253,7 @@
 						<div class="space-y-2">
 							<div>
 								<label
-									class="block text-xs text-gray-500 dark:text-gray-400 mb-0.5"
+									class="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400"
 									for="profile-username">用户名</label
 								>
 								<input
@@ -265,7 +265,7 @@
 							</div>
 							<div>
 								<label
-									class="block text-xs text-gray-500 dark:text-gray-400 mb-0.5"
+									class="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400"
 									for="profile-email">邮箱</label
 								>
 								<input
@@ -277,14 +277,14 @@
 							</div>
 							<div class="flex gap-2 pt-1">
 								<button
-									class="min-h-[32px] rounded-lg bg-rose-500 px-3 text-xs font-medium text-white transition hover:bg-rose-600 disabled:opacity-50"
+									class="ui-btn-primary min-h-[34px] px-3.5 text-xs"
 									on:click={handleSaveProfile}
 									disabled={profileSubmitting}
 								>
 									保存
 								</button>
 								<button
-									class="min-h-[32px] rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium transition hover:bg-rose-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+									class="ui-btn-secondary min-h-[34px] px-3.5 text-xs"
 									on:click={cancelEditProfile}
 								>
 									取消
@@ -292,12 +292,12 @@
 							</div>
 						</div>
 					{:else}
-						<div class="text-xl font-semibold dark:text-gray-200">{$user?.username ?? "用户"}</div>
+						<div class="text-xl font-semibold text-gray-900 dark:text-gray-100">{$user?.username ?? "用户"}</div>
 						{#if $user?.email}
 							<div class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{$user.email}</div>
 						{/if}
 						<button
-							class="mt-2 inline-flex min-h-[32px] items-center text-xs text-rose-500 transition hover:text-rose-600 dark:text-rose-400"
+							class="mt-2 inline-flex min-h-[32px] items-center text-xs font-medium text-rose-600 transition hover:text-rose-700 dark:text-rose-400"
 							on:click={startEditProfile}
 						>
 							编辑资料
@@ -323,11 +323,11 @@
 		<!-- 修改密码卡片 -->
 		<div class="ui-card p-6">
 			{#if showPasswordForm}
-				<h3 class="text-lg font-semibold dark:text-gray-200 mb-4">修改密码</h3>
+				<h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-gray-100">修改密码</h3>
 				<div class="space-y-3">
 					<div>
 						<label
-							class="block text-sm text-gray-500 dark:text-gray-400 mb-1"
+							class="mb-1.5 block text-sm font-medium text-gray-600 dark:text-gray-300"
 							for="profile-old-password">当前密码</label
 						>
 						<input
@@ -340,7 +340,7 @@
 					</div>
 					<div>
 						<label
-							class="block text-sm text-gray-500 dark:text-gray-400 mb-1"
+							class="mb-1.5 block text-sm font-medium text-gray-600 dark:text-gray-300"
 							for="profile-new-password">新密码</label
 						>
 						<input
@@ -353,7 +353,7 @@
 					</div>
 					<div>
 						<label
-							class="block text-sm text-gray-500 dark:text-gray-400 mb-1"
+							class="mb-1.5 block text-sm font-medium text-gray-600 dark:text-gray-300"
 							for="profile-confirm-password">确认新密码</label
 						>
 						<input
@@ -383,52 +383,46 @@
 					</div>
 				</div>
 			{:else}
-				<button
-					class="ui-btn-secondary w-full border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-gray-700 dark:bg-gray-900 dark:text-rose-300"
-					on:click={() => {
-						showPasswordForm = true;
-					}}
-				>
-					修改密码
-				</button>
+				<div class="flex items-center justify-between gap-4">
+					<div>
+						<h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">修改密码</h3>
+						<p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+							定期更换密码，保护你的账号安全
+						</p>
+					</div>
+					<button
+						class="ui-btn-secondary flex-shrink-0"
+						on:click={() => {
+							showPasswordForm = true;
+						}}
+					>
+						修改密码
+					</button>
+				</div>
 			{/if}
 		</div>
 
-		<!-- 建议卡片 -->
+		<!-- 帮助与反馈 -->
 		<div class="ui-card p-6">
-			<button
-				class="ui-btn-secondary w-full border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-gray-700 dark:bg-gray-900 dark:text-rose-300"
-				on:click={() => goto("/advice_table")}
-			>
-				提交建议
-			</button>
-		</div>
-
-		<!-- 反馈卡片 -->
-		<div class="ui-card p-6">
-			<button
-				class="ui-btn-secondary w-full border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-gray-700 dark:bg-gray-900 dark:text-rose-300"
-				on:click={() => goto("/advice_table")}
-			>
-				提交反馈
-			</button>
+			<h3 class="mb-1 text-base font-semibold text-gray-900 dark:text-gray-100">帮助与反馈</h3>
+			<p class="mb-4 text-sm text-gray-500 dark:text-gray-400">你的想法会帮助这里变得更好</p>
+			<div class="grid grid-cols-2 gap-3">
+				<button class="ui-btn-secondary w-full" on:click={() => goto("/advice_table")}>
+					提交建议
+				</button>
+				<button class="ui-btn-secondary w-full" on:click={() => goto("/advice_table")}>
+					提交反馈
+				</button>
+			</div>
 		</div>
 
 		<!-- 导出所有会话 -->
 		<div class="ui-card p-6">
-			<h3 class="text-lg font-semibold dark:text-gray-200 mb-1">导出所有会话</h3>
-			<p class="text-sm text-gray-400 dark:text-gray-500 mb-4">将全部对话记录导出到本地文件</p>
+			<h3 class="mb-1 text-base font-semibold text-gray-900 dark:text-gray-100">导出所有会话</h3>
+			<p class="mb-4 text-sm text-gray-500 dark:text-gray-400">将全部对话记录导出到本地文件</p>
 			<div class="flex gap-3">
-				<button
-					class="ui-btn-secondary flex-1 border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-gray-700 dark:bg-gray-900 dark:text-rose-300"
-					on:click={handleExportJSON}
-				>
-					JSON
-				</button>
-				<button
-					class="ui-btn-secondary flex-1 border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-gray-700 dark:bg-gray-900 dark:text-rose-300"
-					on:click={handleExportMarkdown}
-				>
+				<button class="ui-btn-secondary flex-1" on:click={handleExportJSON}> JSON </button>
+				<button class="ui-btn-secondary flex-1" on:click={handleExportMarkdown}>
 					Markdown
 				</button>
 			</div>
@@ -440,7 +434,7 @@
 				<div class="flex items-center justify-center gap-3">
 					<span class="text-sm text-gray-500 dark:text-gray-400">确认退出登录?</span>
 					<button
-						class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-lg transition"
+						class="rounded-xl bg-red-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-600"
 						on:click={handleLogout}
 					>
 						确认
@@ -456,7 +450,7 @@
 				</div>
 			{:else}
 				<button
-					class="w-full py-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm font-medium hover:bg-red-100 dark:hover:bg-red-900/50 transition"
+					class="w-full rounded-xl border border-red-200 bg-red-50 py-3 text-sm font-medium text-red-600 transition hover:bg-red-100 dark:border-red-800 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50"
 					on:click={() => {
 						showLogoutConfirm = true;
 					}}

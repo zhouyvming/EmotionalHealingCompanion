@@ -44,7 +44,7 @@
 
 <nav
 	id="nav"
-	class="fixed top-0 z-30 flex flex-row justify-center border-b border-rose-100/70 bg-white/90 py-2.5 text-gray-800 backdrop-blur-xl transition-all dark:border-gray-800 dark:bg-gray-950/90 dark:text-gray-200"
+	class="fixed top-0 z-30 flex flex-row justify-center border-b border-rose-100/60 bg-white/75 py-2 text-gray-800 backdrop-blur-xl transition-all dark:border-gray-800 dark:bg-gray-950/75 dark:text-gray-200"
 	style="left: {sidebarOpen ? '260px' : '0'}; right: 0; width: {sidebarOpen
 		? 'calc(100% - 260px)'
 		: '100%'};"
@@ -212,7 +212,9 @@
 						</svg>
 					</button>
 				{:else}
-					<span class="overflow-hidden text-ellipsis whitespace-nowrap font-medium">
+					<span
+						class="overflow-hidden text-ellipsis whitespace-nowrap text-[15px] font-medium text-gray-800 dark:text-gray-100"
+					>
 						{title != "" ? title : "情感疗愈伴侣"}
 					</span>
 				{/if}

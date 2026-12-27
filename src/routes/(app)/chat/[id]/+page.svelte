@@ -202,8 +202,8 @@
 
 {#if loaded}
 	<Navbar {title} sidebarOpen={$sidebarOpen} showActions={true} />
-	<div class="ui-page flex justify-center {$sidebarOpen ? 'ml-[260px]' : ''} pt-12">
-		<div class="flex w-full max-w-5xl flex-col justify-between py-2.5">
+	<div class="ui-page flex w-full min-w-0 flex-1 justify-center {$sidebarOpen ? 'ml-[260px]' : ''} pt-12">
+		<div class="flex w-full max-w-4xl flex-col justify-between py-2.5">
 			<div class="flex-1 overflow-y-auto">
 				<Messages
 					bind:selectedModels
@@ -244,7 +244,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="ui-page flex items-center justify-center">
+	<div class="ui-page flex w-full min-w-0 flex-1 items-center justify-center">
 		<div class="flex items-center gap-2">
 			<span
 				class="inline-block w-2 h-2 bg-rose-400 rounded-full animate-bounce"

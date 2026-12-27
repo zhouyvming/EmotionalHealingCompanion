@@ -167,8 +167,8 @@
 />
 
 <Navbar {title} sidebarOpen={$sidebarOpen} />
-<div class="ui-page flex justify-center {$sidebarOpen ? 'ml-[260px]' : ''} pt-12">
-	<div class="flex w-full max-w-5xl flex-col justify-between py-2.5">
+<div class="ui-page flex w-full min-w-0 flex-1 justify-center {$sidebarOpen ? 'ml-[260px]' : ''} pt-12">
+	<div class="flex w-full max-w-4xl flex-col justify-between py-2.5">
 		<div class="flex-1 overflow-y-auto">
 			<Messages
 				bind:selectedModels

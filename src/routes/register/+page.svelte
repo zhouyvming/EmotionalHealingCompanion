@@ -3,6 +3,7 @@
 	import { page } from "$app/stores";
 	import toast from "svelte-french-toast";
 	import { sanitizeRedirectPath } from "$lib/utils";
+	import BrandMark from "$lib/components/common/BrandMark.svelte";
 
 	let username = "";
 	let email = "";
@@ -54,23 +55,27 @@
 </script>
 
 <div class="ui-page flex items-center justify-center px-4 py-8">
-	<div class="ui-card w-full max-w-md space-y-8 p-8">
-		<div class="text-center">
-			<h2 class="text-3xl font-bold text-gray-900 dark:text-white">注册账号</h2>
+	<div class="ui-card w-full max-w-md p-7 sm:p-8">
+		<div class="flex flex-col items-center text-center">
+			<BrandMark size={48} />
+			<h2 class="mt-5 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
+				创建账号
+			</h2>
+			<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">从这里开始，有一段只属于你的对话。</p>
 		</div>
 
-		<form class="mt-8 space-y-6" on:submit|preventDefault={handleRegister}>
+		<form class="mt-7 space-y-5" on:submit|preventDefault={handleRegister}>
 			<div class="space-y-4">
 				<div>
 					<label
 						for="register-username"
-						class="block text-sm font-medium text-gray-700 dark:text-gray-300">用户名</label
+						class="block text-sm font-medium text-gray-600 dark:text-gray-300">用户名</label
 					>
 					<input
 						id="register-username"
 						type="text"
 						bind:value={username}
-						class="ui-field mt-1"
+						class="ui-field mt-1.5"
 						required
 					/>
 				</div>
@@ -78,13 +83,13 @@
 				<div>
 					<label
 						for="register-email"
-						class="block text-sm font-medium text-gray-700 dark:text-gray-300">邮箱</label
+						class="block text-sm font-medium text-gray-600 dark:text-gray-300">邮箱</label
 					>
 					<input
 						id="register-email"
 						type="email"
 						bind:value={email}
-						class="ui-field mt-1"
+						class="ui-field mt-1.5"
 						required
 					/>
 				</div>
@@ -92,7 +97,7 @@
 				<div>
 					<label
 						for="register-password"
-						class="block text-sm font-medium text-gray-700 dark:text-gray-300">密码</label
+						class="block text-sm font-medium text-gray-600 dark:text-gray-300">密码</label
 					>
 					<div class="relative mt-1">
 						<input
@@ -107,7 +112,7 @@
 						/>
 						<button
 							type="button"
-							class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+							class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 transition hover:text-rose-500 dark:hover:text-gray-300"
 							on:click={() => {
 								showPassword = !showPassword;
 							}}
@@ -155,20 +160,20 @@
 				<div>
 					<label
 						for="register-confirm-password"
-						class="block text-sm font-medium text-gray-700 dark:text-gray-300">确认密码</label
+						class="block text-sm font-medium text-gray-600 dark:text-gray-300">确认密码</label
 					>
 					<input
 						id="register-confirm-password"
 						type="password"
 						bind:value={confirmPassword}
-						class="ui-field mt-1"
+						class="ui-field mt-1.5"
 						required
 					/>
 				</div>
 			</div>
 
 			<div>
-				<button type="submit" disabled={loading} class="ui-btn-primary w-full">
+				<button type="submit" disabled={loading} class="ui-btn-primary w-full py-2.5">
 					{loading ? "注册中..." : "注册"}
 				</button>
 			</div>
@@ -176,7 +181,7 @@
 			<div class="text-center">
 				<a
 					href="/login{redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}"
-					class="inline-flex min-h-[32px] items-center text-sm text-rose-500 hover:text-rose-600"
+					class="inline-flex min-h-[32px] items-center text-sm font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
 				>
 					已有账号？立即登录
 				</a>

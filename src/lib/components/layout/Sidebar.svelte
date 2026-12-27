@@ -2,9 +2,10 @@
 	import { v4 as uuidv4 } from "uuid";
 
 	import { goto } from "$app/navigation";
-	import { db, chats, showSettings, chatId, user, sidebarOpen } from "$lib/stores";
+	import { db, chats, showSettings, chatId, user, sidebarOpen, settings } from "$lib/stores";
 	import { onMount } from "svelte";
 	import toast from "svelte-french-toast";
+	import BrandMark from "$lib/components/common/BrandMark.svelte";
 
 	let show = window.innerWidth > 1280;
 	sidebarOpen.set(show);
@@ -96,12 +97,24 @@
 	bind:this={navElement}
 	class="{show
 		? ''
-		: '-translate-x-[260px]'} fixed left-0 top-0 z-40 h-[100dvh] w-[260px] border-r border-rose-100/80 bg-white/95 text-sm text-gray-800 shadow-lg shadow-rose-950/5 backdrop-blur-xl transition dark:border-gray-800 dark:bg-gray-950/95 dark:text-gray-200 dark:shadow-none"
+		: '-translate-x-[260px]'} fixed left-0 top-0 z-40 h-[100dvh] w-[260px] border-r border-rose-100/70 bg-white/85 text-sm text-gray-800 shadow-[0_20px_50px_-30px_rgba(85,35,56,0.35)] backdrop-blur-xl transition dark:border-gray-800 dark:bg-gray-950/85 dark:text-gray-200 dark:shadow-none"
 >
-	<div class="relative z-40 my-auto flex h-[100dvh] flex-col overflow-hidden py-2.5">
-		<div class="px-2.5 mt-1 mb-2">
+	<div class="relative z-40 my-auto flex h-[100dvh] flex-col overflow-hidden py-3">
+		<div class="px-4 pb-3 pt-1">
+			<div class="flex items-center gap-2.5">
+				<BrandMark size={34} className="shadow-soft" />
+				<div class="min-w-0">
+					<div class="truncate text-sm font-semibold tracking-wide text-gray-900 dark:text-gray-50">
+						情感疗愈伴侣
+					</div>
+					<div class="truncate text-[11px] text-gray-400 dark:text-gray-500">慢慢说，我在听</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="px-3 mb-1.5">
 			<div class="relative">
-				<div class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-rose-500">
+				<div class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-rose-400">
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						viewBox="0 0 20 20"
@@ -117,16 +130,16 @@
 				</div>
 
 				<input
-					class="ui-field h-10 border-gray-200 bg-white/90 py-2 pl-9 pr-3 dark:border-gray-800 dark:bg-gray-900/90"
-					placeholder="搜索"
+					class="ui-field h-10 border-gray-200/70 bg-white/70 py-2 pl-9 pr-3 text-sm dark:border-gray-800 dark:bg-gray-900/70"
+					placeholder="搜索对话"
 					bind:value={search}
 				/>
 			</div>
 		</div>
 
-		<div class="px-2.5 flex justify-center space-x-2 mb-1">
+		<div class="px-3 flex justify-center mb-1.5">
 			<button
-				class="flex-grow flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3 py-2 bg-rose-500 text-white hover:bg-rose-600 dark:bg-rose-500 dark:hover:bg-rose-400 transition text-sm font-medium"
+				class="ui-btn-primary w-full min-h-[42px]"
 				on:click={async () => {
 					goto("/");
 					await chatId.set(uuidv4());
@@ -147,14 +160,14 @@
 		</div>
 
 		<!-- 会话列表区域 -->
-		<div class="pl-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2.5">
+		<div class="pl-3 flex min-h-0 flex-1 flex-col overflow-y-auto pr-3">
 			<button
-				class="flex min-h-[36px] items-center justify-between pr-3 py-1.5 hover:bg-rose-50 dark:hover:bg-gray-900 rounded-lg transition"
+				class="flex min-h-[36px] items-center justify-between rounded-xl px-2 py-1.5 transition hover:bg-rose-50/70 dark:hover:bg-gray-900/70"
 				on:click={() => {
 					chatListExpanded = !chatListExpanded;
 				}}
 			>
-				<span class="text-xs text-gray-500 dark:text-gray-400 font-medium select-none"
+				<span class="text-xs font-medium tracking-wide text-gray-500 dark:text-gray-400"
 					>会话列表</span
 				>
 				<svg
@@ -175,7 +188,7 @@
 				<div class="my-1 flex-1 flex flex-col overflow-y-auto">
 					{#each groupedChats as group}
 						<button
-							class="sticky top-0 flex min-h-[32px] items-center gap-1 rounded-lg bg-white/95 py-1.5 pl-2 text-xs font-medium text-gray-400 transition hover:bg-rose-50 dark:bg-gray-950/95 dark:text-gray-500 dark:hover:bg-gray-900"
+							class="sticky top-0 flex min-h-[32px] items-center gap-1 rounded-xl bg-white/95 py-1.5 pl-2 text-xs font-medium text-gray-400 transition hover:bg-rose-50 dark:bg-gray-950/95 dark:text-gray-500 dark:hover:bg-gray-900"
 							on:click={() => {
 								if (collapsedGroups.has(group.label)) {
 									collapsedGroups.delete(group.label);
@@ -209,9 +222,9 @@
 								{#each group.chats as chat}
 									<div class="w-full pr-2 relative group">
 										<button
-											class="flex min-h-[38px] w-full rounded-lg px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-gray-900 {chat.id ===
+											class="flex min-h-[38px] w-full rounded-xl px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-900 {chat.id ===
 											$chatId
-												? 'bg-rose-100 text-rose-900 dark:bg-gray-800 dark:text-rose-200'
+												? 'bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-100 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-0'
 												: ''} transition text-left"
 											on:click={() => {
 												loadChat(chat.id);
@@ -302,7 +315,7 @@
 		</div>
 
 		<div
-			class="flex-shrink-0 border-t border-gray-200 bg-white/95 px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.875rem)] dark:border-gray-800 dark:bg-gray-950/95 md:pb-2"
+			class="flex-shrink-0 border-t border-gray-100/90 bg-white/60 px-3 pt-2 pb-[max(env(safe-area-inset-bottom),0.875rem)] backdrop-blur-sm dark:border-gray-800 dark:bg-gray-950/60 md:pb-2"
 		>
 			<div class="flex flex-col gap-1">
 				<!-- 清除所有对话 -->
@@ -368,7 +381,7 @@
 					</div>
 				{:else}
 					<button
-						class="flex min-h-[38px] w-full items-center rounded-lg px-3 py-1.5 transition hover:bg-rose-50 dark:hover:bg-gray-900"
+						class="flex min-h-[38px] w-full items-center rounded-xl px-3 py-1.5 transition hover:bg-rose-50 dark:hover:bg-gray-900"
 						on:click={() => {
 							showDeleteHistoryConfirm = true;
 						}}
@@ -395,7 +408,7 @@
 
 				<!-- 设置 -->
 				<button
-					class="flex min-h-[38px] w-full items-center rounded-lg px-3 py-1.5 transition hover:bg-rose-50 dark:hover:bg-gray-900"
+					class="flex min-h-[38px] w-full items-center rounded-xl px-3 py-1.5 transition hover:bg-rose-50 dark:hover:bg-gray-900"
 					on:click={async () => {
 						await showSettings.set(true);
 					}}
@@ -419,11 +432,11 @@
 
 				<!-- 用户信息入口 -->
 				<div
-					class="mt-1 flex min-h-[52px] w-full items-center gap-3 rounded-lg px-3 py-1.5 transition hover:bg-rose-50 dark:hover:bg-gray-900"
+					class="mt-1 flex min-h-[52px] w-full items-center gap-3 rounded-xl px-3 py-1.5 transition hover:bg-rose-50 dark:hover:bg-gray-900"
 				>
 					<button class="flex items-center gap-3 flex-1 min-w-0" on:click={() => goto("/profile")}>
 						<div
-							class="flex-shrink-0 w-8 h-8 rounded-full bg-rose-100 dark:bg-gray-800 overflow-hidden flex items-center justify-center"
+							class="flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-rose-100 dark:bg-gray-800"
 						>
 							{#if $user?.avatar}
 								<img src={$user.avatar} alt="avatar" class="w-full h-full object-cover" />

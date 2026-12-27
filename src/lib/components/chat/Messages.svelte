@@ -21,6 +21,7 @@
 	import DOMPurify from "dompurify";
 	import ModelSelector from "./ModelSelector.svelte";
 	import KnowledgeBaseSelector from "./KnowledgeBaseSelector.svelte";
+	import BrandMark from "$lib/components/common/BrandMark.svelte";
 	import { createBrowserTtsPlayback, type TtsPlayback } from "$lib/client/tts-player";
 	import {
 		ensureFilesParsed,
@@ -127,6 +128,19 @@
 		{ emoji: "😔", label: "低落", score: 2 },
 		{ emoji: "😢", label: "难过", score: 1 }
 	];
+
+	$: hour = new Date().getHours();
+	$: greeting =
+		hour < 5
+			? "夜深了"
+			: hour < 11
+			? "早上好"
+			: hour < 13
+			? "中午好"
+			: hour < 18
+			? "下午好"
+			: "晚上好";
+	$: todayMood = $moodHistory.find((entry) => entry.date === localDateString());
 
 	function fillPrompt(text: string) {
 		const ta = document.getElementById("chat-textarea") as HTMLTextAreaElement | null;
@@ -355,9 +369,9 @@
 
 	$: streamingMessage = messages.find((m: any) => m.role === "assistant" && !m.done && !m.error);
 	$: canSend = prompt.trim() !== "" || uploadingFiles.length > 0;
-	$: sendBtnClass = `px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1 ${
+	$: sendBtnClass = `px-3.5 py-2 rounded-full text-sm font-medium transition flex items-center gap-1.5 ${
 		canSend
-			? "bg-rose-500 text-white hover:bg-rose-600"
+			? "bg-rose-500 text-white shadow-sm shadow-rose-900/15 hover:bg-rose-600 dark:hover:bg-rose-400"
 			: "text-gray-400 bg-gray-100 dark:bg-gray-800 dark:text-gray-500"
 	}`;
 
@@ -401,16 +415,34 @@
 </script>
 
 {#if messages.length === 0}
-	<div class="flex h-full flex-col items-center justify-center px-4">
+	<div class="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-2xl flex-col items-center justify-center px-1 py-10">
+		<!-- 品牌与问候 -->
+		<div class="mb-7 flex flex-col items-center text-center">
+			<BrandMark size={52} className="mb-4 shadow-soft" />
+			<h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-50 sm:text-[28px]">
+				{greeting}，我是 {$settings.systemName || "小愈"}
+			</h1>
+			<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+				这里是一个安静的角落，想说什么都可以慢慢来。
+			</p>
+		</div>
+
 		<!-- 今日心情 -->
 		<div
-			class="mb-6 flex items-center gap-2 rounded-full border border-rose-100 bg-white/80 px-3 py-2 shadow-sm shadow-rose-950/5 dark:border-gray-800 dark:bg-gray-900/80 dark:shadow-none"
+			class="mb-5 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-rose-100/70 bg-white/70 px-4 py-2.5 shadow-soft backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/60 dark:shadow-none"
 		>
-			<span class="text-xs text-gray-400">今日心情：</span>
+			<span class="mr-1 text-xs font-medium text-gray-500 dark:text-gray-400"
+				>今天感觉怎么样？</span
+			>
 			{#each moodOptions as mood}
+				{@const active = todayMood?.mood === mood.label}
 				<button
-					class="min-h-[36px] min-w-[36px] rounded-full text-xl transition-transform hover:scale-110 hover:bg-rose-50 dark:hover:bg-gray-800"
+					class="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-rose-50 dark:hover:bg-gray-800 {active
+						? 'bg-rose-100 ring-2 ring-rose-300 dark:bg-rose-500/20 dark:ring-rose-400/60'
+						: ''}"
 					title={mood.label}
+					aria-label={mood.label}
+					aria-pressed={active}
 					on:click={async () => {
 						const date = localDateString();
 						toast.success(`已记录心情：${mood.emoji} ${mood.label}`);
@@ -427,12 +459,15 @@
 					{mood.emoji}
 				</button>
 			{/each}
+			{#if todayMood}
+				<span class="ml-1 text-xs text-rose-600 dark:text-rose-300">已记录 {todayMood.mood}</span>
+			{/if}
 		</div>
 
-		<!-- 输入框（DeepSeek 风格，居中） -->
+		<!-- 输入框 -->
 		<div class="mb-6 w-full max-w-2xl">
 			<div
-				class="rounded-lg border border-gray-200 bg-white shadow-sm shadow-gray-950/5 transition-colors dark:border-gray-700 dark:bg-gray-900 dark:shadow-none"
+				class="rounded-2xl border border-gray-200/80 bg-white/95 shadow-soft transition-colors focus-within:border-rose-300 focus-within:ring-4 focus-within:ring-rose-100/60 dark:border-gray-800 dark:bg-gray-900/95 dark:shadow-none dark:focus-within:border-rose-500/50 dark:focus-within:ring-rose-500/10"
 			>
 				<!-- 上传文件预览 -->
 				{#if uploadingFiles.length > 0}
@@ -443,11 +478,11 @@
 									<img
 										src={file.data}
 										alt={file.name}
-										class="h-14 w-14 object-cover rounded-lg border"
+										class="h-14 w-14 rounded-xl border border-gray-200/70 object-cover dark:border-gray-700"
 									/>
 								{:else}
 									<div
-										class="h-14 flex max-w-[120px] flex-col justify-center rounded-lg border border-rose-100 bg-[#fbfaf9] px-3 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-950"
+										class="flex h-14 max-w-[120px] flex-col justify-center rounded-xl border border-rose-100 bg-[#fbf7f6] px-3 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-950"
 									>
 										<span class="truncate">{file.name}</span>
 										{#if file.parseStatus === "pending"}
@@ -470,7 +505,7 @@
 				{/if}
 				<textarea
 					id="chat-textarea"
-					class="w-full bg-transparent outline-none px-4 pt-3 pb-3 resize-none text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400"
+					class="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[0.9375rem] leading-relaxed text-gray-800 outline-none placeholder-gray-400 dark:text-gray-200 dark:placeholder-gray-500"
 					placeholder="给 {$settings.systemName || '情感疗愈伴侣'} 发送消息"
 					rows="2"
 					bind:value={prompt}
@@ -538,23 +573,27 @@
 						class="flex w-full min-w-0 flex-wrap items-center justify-start gap-1 sm:flex-1 sm:justify-end"
 					>
 						<div
-							class="flex flex-shrink-0 items-center rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden text-xs"
+							class="flex flex-shrink-0 items-center rounded-full bg-gray-100/90 p-0.5 text-xs dark:bg-gray-800"
 							title="切换聊天模式"
+							role="group"
+							aria-label="切换聊天模式"
 						>
 							<button
 								type="button"
-								class="h-8 w-11 whitespace-nowrap transition {agentMode
-									? 'text-gray-500 dark:text-gray-400'
-									: 'bg-rose-500 text-white'}"
+								class="h-7 rounded-full px-3 whitespace-nowrap transition {agentMode
+									? 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+									: 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-700 dark:text-rose-200 dark:ring-0'}"
+								aria-pressed={!agentMode}
 								on:click={() => (agentMode = false)}
 							>
 								聊天
 							</button>
 							<button
 								type="button"
-								class="h-8 w-12 whitespace-nowrap transition {agentMode
-									? 'bg-rose-500 text-white'
-									: 'text-gray-500 dark:text-gray-400'}"
+								class="h-7 rounded-full px-3 whitespace-nowrap transition {agentMode
+									? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-700 dark:text-rose-200 dark:ring-0'
+									: 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
+								aria-pressed={agentMode}
 								on:click={() => (agentMode = true)}
 							>
 								Agent
@@ -588,10 +627,10 @@
 		</div>
 
 		<!-- 话题列表 -->
-		<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-w-2xl w-full mb-6">
+		<div class="mb-7 grid w-full max-w-2xl grid-cols-2 gap-2.5 sm:grid-cols-3">
 			{#each suggestedTopics as topic}
 				<button
-					class="group flex min-w-0 items-center gap-2 rounded-lg border border-rose-100 bg-white/70 p-3 text-left transition hover:border-rose-200 hover:bg-rose-50 dark:border-gray-800 dark:bg-gray-900/70 dark:hover:border-gray-700 dark:hover:bg-gray-800"
+					class="group flex min-w-0 items-center gap-2.5 rounded-2xl border border-rose-100/70 bg-white/70 px-3.5 py-3 text-left shadow-soft backdrop-blur-sm transition hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white dark:border-gray-800 dark:bg-gray-900/60 dark:shadow-none dark:hover:border-gray-700 dark:hover:bg-gray-800"
 					on:click={() => {
 						if ($settings.topicDirectSend) {
 							submitPrompt(topic.text);
@@ -600,9 +639,9 @@
 						}
 					}}
 				>
-					<span class="text-base flex-shrink-0">{topic.emoji}</span>
+					<span class="flex-shrink-0 text-base">{topic.emoji}</span>
 					<span
-						class="text-xs text-gray-600 dark:text-gray-400 group-hover:text-gray-800 dark:group-hover:text-gray-200 truncate"
+						class="truncate text-xs leading-snug text-gray-600 group-hover:text-gray-800 dark:text-gray-400 dark:group-hover:text-gray-200"
 						>{topic.text}</span
 					>
 				</button>
@@ -610,24 +649,32 @@
 		</div>
 	</div>
 {:else}
-	<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 md:px-6 lg:px-8">
+	<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-4 md:px-6">
 		{#each messages as message}
 			<div class="flex flex-col">
 				{#if message.role === "user"}
 					<div class="flex flex-col items-start mb-4">
 						<div class="flex justify-start items-start gap-3">
 							{#if $user?.avatar}
-								<img src={$user.avatar} alt="用户" class="w-10 h-10 rounded-full object-cover" />
+								<img
+									src={$user.avatar}
+									alt="用户"
+									class="h-9 w-9 rounded-full object-cover ring-2 ring-white shadow-soft dark:ring-gray-800"
+								/>
 							{:else}
-								<img src="/user.png" alt="用户" class="w-10 h-10 rounded-full" />
+								<img
+									src="/user.png"
+									alt="用户"
+									class="h-9 w-9 rounded-full ring-2 ring-white shadow-soft dark:ring-gray-800"
+								/>
 							{/if}
 							<div
-								class="max-w-[80%] w-fit rounded-lg border border-rose-100 bg-rose-50 py-2 px-4 text-gray-800 shadow-sm shadow-rose-950/5 [&_p]:m-0 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-50 dark:shadow-none"
+								class="w-fit max-w-[82%] rounded-2xl rounded-tl-md border border-rose-100/70 bg-rose-50/80 px-4 py-2.5 text-gray-800 shadow-soft [&_p]:m-0 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-50 dark:shadow-none"
 							>
 								{#if message.images?.length}
 									<div class="flex flex-wrap gap-1 mb-1">
 										{#each message.images as img}
-											<img src={img} alt="上传图片" class="max-h-48 rounded-lg object-cover" />
+											<img src={img} alt="上传图片" class="max-h-48 rounded-xl object-cover" />
 										{/each}
 									</div>
 								{/if}
@@ -680,7 +727,7 @@
 							</div>
 						</div>
 						<div class="flex justify-start items-center gap-3">
-							<div class="w-10" />
+							<div class="w-9" />
 							<div class="flex items-center gap-1">
 								{#if message.timestamp}
 									<span class="text-xs text-gray-400 dark:text-gray-500"
@@ -689,7 +736,7 @@
 								{/if}
 								{#if !message.error}
 									<button
-										class="flex h-8 w-8 items-center justify-center rounded-md text-xs text-gray-400 transition hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-gray-800 dark:hover:text-rose-400"
+										class="flex h-8 w-8 items-center justify-center rounded-xl text-xs text-gray-400 transition hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-gray-800 dark:hover:text-rose-400"
 										on:click={() => {
 											editingMessageId = message.id;
 											editContent = message.content;
@@ -708,7 +755,7 @@
 										</svg>
 									</button>
 									<button
-										class="flex h-8 w-8 items-center justify-center rounded-md text-xs text-gray-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/30"
+										class="flex h-8 w-8 items-center justify-center rounded-xl text-xs text-gray-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/30"
 										on:click={async () => {
 											await deleteMessage(message.id);
 											toast.success("消息已删除");
@@ -739,20 +786,24 @@
 								<img
 									src={$user.system_avatar}
 									alt="小愈"
-									class="w-10 h-10 rounded-full object-cover"
+									class="h-9 w-9 rounded-full object-cover ring-2 ring-white shadow-soft dark:ring-gray-800"
 								/>
 							{:else}
-								<img src="/systemtouxiang2.png" alt="小愈" class="w-10 h-10 rounded-full" />
+								<img
+									src="/systemtouxiang2.png"
+									alt="小愈"
+									class="h-9 w-9 rounded-full ring-2 ring-white shadow-soft dark:ring-gray-800"
+								/>
 							{/if}
 							<div
-								class="max-w-[80%] break-words rounded-lg border border-gray-200 bg-white py-2 px-4 shadow-sm shadow-gray-950/5 [&_p]:m-0 chat-assistant dark:border-gray-800 dark:bg-gray-900 dark:shadow-none"
+								class="max-w-[82%] break-words rounded-2xl rounded-tl-md border border-gray-200/70 bg-white px-4 py-3 shadow-soft chat-assistant dark:border-gray-800 dark:bg-gray-900 dark:shadow-none"
 							>
 								{#if message.agentTrace?.length}
 									<details
-										class="mb-3 rounded-lg border border-rose-100 bg-rose-50/60 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-950/60"
+										class="mb-3 rounded-xl border border-rose-100/80 bg-rose-50/60 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-950/60"
 									>
 										<summary class="cursor-pointer select-none text-gray-600 dark:text-gray-300">
-											Agent 步骤 · {message.agentTrace.length}
+											Agent 步骤（{message.agentTrace.length}）
 										</summary>
 										<div class="mt-2 space-y-2">
 											{#each message.agentTrace as step}
@@ -806,7 +857,7 @@
 						</div>
 						{#if message.id === streamingMessage?.id && !message.done && !message.error}
 							<div class="flex justify-start items-center gap-3 mb-2">
-								<div class="w-10" />
+								<div class="w-9" />
 								<div class="flex items-center gap-1">
 									<span
 										class="inline-block w-1.5 h-1.5 bg-rose-400 rounded-full animate-bounce"
@@ -824,7 +875,7 @@
 							</div>
 						{/if}
 						<div class="flex justify-start items-center gap-3">
-							<div class="w-10" />
+							<div class="w-9" />
 							<div class="flex gap-2 items-center flex-wrap">
 								<span class="text-xs text-gray-500 dark:text-gray-400"
 									>{message.model || selectedModels?.[0] || "未知"}</span
@@ -833,7 +884,7 @@
 									<KnowledgeBaseSelector selectedKbId={kbId} disabled={true} />
 								{/if}
 								<button
-									class="flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+									class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
 									on:click={() => handleCopy(message.content)}
 								>
 									<svg
@@ -852,7 +903,7 @@
 									复制
 								</button>
 								<button
-									class="flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs {speakingMessageId ===
+									class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs {speakingMessageId ===
 									message.id
 										? 'text-rose-500 dark:text-rose-400'
 										: 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'} hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -875,7 +926,7 @@
 									{speakingMessageId === message.id ? "停止" : "朗读"}
 								</button>
 								<button
-									class="flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+									class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
 									on:click={() => handleCopyMarkdown(message)}
 								>
 									<svg
@@ -895,7 +946,7 @@
 								</button>
 								{#if message.done && !message.error}
 									<button
-										class="flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+										class="flex min-h-[32px] items-center gap-1 rounded-xl px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
 										on:click={() => regenerateResponse()}
 									>
 										<svg

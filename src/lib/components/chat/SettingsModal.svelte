@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Modal from "../common/Modal.svelte";
+	import BrandMark from "../common/BrandMark.svelte";
 	import {
 		LOCAL_OPENAI_API_BASE_URL,
 		LOCAL_OPENAI_MODEL_PREFIX,
@@ -514,9 +515,12 @@
 	<div class="flex max-h-[calc(100dvh-2rem)] flex-col">
 		<!-- Header -->
 		<div
-			class="flex items-center justify-between border-b border-rose-100/80 px-6 py-4 dark:border-gray-800 dark:text-gray-300"
+			class="flex items-center justify-between border-b border-rose-100/70 px-6 py-4 dark:border-gray-800 dark:text-gray-200"
 		>
-			<div class="text-lg font-semibold">设置</div>
+			<div class="flex items-center gap-2.5">
+				<BrandMark size={24} />
+				<span class="text-base font-semibold tracking-tight">设置</span>
+			</div>
 			<button
 				class="ui-icon-btn"
 				on:click={() => {
@@ -539,13 +543,13 @@
 		<div class="flex min-h-0 w-full flex-col p-4 md:flex-row md:space-x-5 md:p-5">
 			<!-- Tabs -->
 			<div
-				class="tabs mb-4 flex flex-row flex-shrink-0 space-x-1 overflow-x-auto text-sm dark:text-gray-200 md:mb-0 md:w-40 md:flex-col md:space-x-0 md:space-y-1"
+				class="tabs mb-4 flex flex-row flex-shrink-0 space-x-1 overflow-x-auto rounded-2xl bg-rose-50/70 p-1.5 text-sm text-gray-600 dark:bg-gray-950/50 dark:text-gray-300 md:mb-0 md:w-44 md:flex-col md:space-x-0 md:space-y-1 md:self-start"
 			>
 				<button
-					class="px-3 py-2.5 min-w-fit rounded-lg flex items-center transition {selectedTab ===
+					class="flex min-w-fit items-center rounded-xl px-3 py-2.5 transition {selectedTab ===
 					'general'
-						? 'bg-rose-100 text-rose-800 dark:bg-gray-800 dark:text-rose-200 font-medium'
-						: 'hover:bg-rose-50 dark:hover:bg-gray-800'}"
+						? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-800 dark:text-rose-200 dark:ring-0 font-medium'
+						: 'hover:bg-white/70 dark:hover:bg-gray-800/70'}"
 					on:click={() => {
 						selectedTab = "general";
 					}}
@@ -566,10 +570,10 @@
 				</button>
 
 				<button
-					class="px-3 py-2.5 min-w-fit rounded-lg flex items-center transition {selectedTab ===
+					class="flex min-w-fit items-center rounded-xl px-3 py-2.5 transition {selectedTab ===
 					'preferences'
-						? 'bg-rose-100 text-rose-800 dark:bg-gray-800 dark:text-rose-200 font-medium'
-						: 'hover:bg-rose-50 dark:hover:bg-gray-800'}"
+						? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-800 dark:text-rose-200 dark:ring-0 font-medium'
+						: 'hover:bg-white/70 dark:hover:bg-gray-800/70'}"
 					on:click={() => {
 						selectedTab = "preferences";
 					}}
@@ -590,10 +594,10 @@
 				</button>
 
 				<button
-					class="px-3 py-2.5 min-w-fit rounded-lg flex items-center transition {selectedTab ===
+					class="flex min-w-fit items-center rounded-xl px-3 py-2.5 transition {selectedTab ===
 					'models'
-						? 'bg-rose-100 text-rose-800 dark:bg-gray-800 dark:text-rose-200 font-medium'
-						: 'hover:bg-rose-50 dark:hover:bg-gray-800'}"
+						? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-800 dark:text-rose-200 dark:ring-0 font-medium'
+						: 'hover:bg-white/70 dark:hover:bg-gray-800/70'}"
 					on:click={() => {
 						selectedTab = "models";
 					}}
@@ -617,10 +621,10 @@
 				</button>
 
 				<button
-					class="px-3 py-2.5 min-w-fit rounded-lg flex items-center transition {selectedTab ===
+					class="flex min-w-fit items-center rounded-xl px-3 py-2.5 transition {selectedTab ===
 					'knowledge'
-						? 'bg-rose-100 text-rose-800 dark:bg-gray-800 dark:text-rose-200 font-medium'
-						: 'hover:bg-rose-50 dark:hover:bg-gray-800'}"
+						? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-800 dark:text-rose-200 dark:ring-0 font-medium'
+						: 'hover:bg-white/70 dark:hover:bg-gray-800/70'}"
 					on:click={() => {
 						selectedTab = "knowledge";
 					}}
@@ -641,10 +645,10 @@
 				</button>
 
 				<button
-					class="px-3 py-2.5 min-w-fit rounded-lg flex items-center transition {selectedTab ===
+					class="flex min-w-fit items-center rounded-xl px-3 py-2.5 transition {selectedTab ===
 					'about'
-						? 'bg-rose-100 text-rose-800 dark:bg-gray-800 dark:text-rose-200 font-medium'
-						: 'hover:bg-rose-50 dark:hover:bg-gray-800'}"
+						? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-800 dark:text-rose-200 dark:ring-0 font-medium'
+						: 'hover:bg-white/70 dark:hover:bg-gray-800/70'}"
 					on:click={() => {
 						selectedTab = "about";
 					}}
@@ -1351,9 +1355,10 @@
 				{/if}
 
 				{#if selectedTab === "about"}
-					<div class="flex flex-col items-center py-6 space-y-4">
-						<div class="text-4xl">🐱</div>
-						<div class="text-lg font-semibold dark:text-gray-200">情感疗愈伴侣</div>
+					<div class="flex flex-col items-center space-y-4 py-8">
+						<BrandMark size={56} />
+						<div class="text-lg font-semibold text-gray-900 dark:text-gray-100">情感疗愈伴侣</div>
+						<p class="text-xs text-gray-500 dark:text-gray-400">安静的角落，陪你慢慢说</p>
 						<div class="flex gap-3 pt-2">
 							<a
 								href="https://ollama.com"
@@ -1373,7 +1378,7 @@
 
 				<!-- Save button -->
 				{#if selectedTab !== "about" && selectedTab !== "models" && selectedTab !== "knowledge"}
-					<div class="flex justify-center pt-4 mt-2 border-t dark:border-gray-700">
+					<div class="mt-2 flex justify-end border-t border-gray-100 pt-4 dark:border-gray-800">
 						<button class="ui-btn-primary px-6" on:click={saveAllSettings}> 保存设置 </button>
 					</div>
 				{/if}

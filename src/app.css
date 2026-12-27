@@ -15,20 +15,21 @@ math {
 }
 
 .hljs {
-	@apply rounded-lg;
+	@apply rounded-xl;
 }
 
 ::-webkit-scrollbar-thumb {
-	--tw-border-opacity: 1;
-	background-color: rgba(217, 217, 227, 0.8);
-	border-color: rgba(255, 255, 255, var(--tw-border-opacity));
+	background-color: var(--ui-scrollbar);
 	border-radius: 9999px;
-	border-width: 1px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background-color: rgba(120, 101, 111, 0.55);
 }
 
 ::-webkit-scrollbar {
-	height: 0.45rem;
-	width: 0.35rem;
+	height: 0.5rem;
+	width: 0.5rem;
 }
 
 ::-webkit-scrollbar-track {
@@ -37,7 +38,7 @@ math {
 }
 
 select {
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2394818c' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
 	background-position: right 0.5rem center;
 	background-repeat: no-repeat;
 	background-size: 1.5em 1.5em;

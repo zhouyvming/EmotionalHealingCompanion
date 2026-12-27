@@ -3,12 +3,32 @@
 @tailwind utilities;
 
 @layer base {
+	:root {
+		--ui-canvas: #fbf7f6;
+		--ui-surface: #ffffff;
+		--ui-surface-muted: #f6f1f3;
+		--ui-scrollbar: rgba(120, 101, 111, 0.32);
+		--ui-glow-a: rgba(234, 176, 193, 0.32);
+		--ui-glow-b: rgba(163, 199, 175, 0.22);
+	}
+
+	html.dark {
+		--ui-canvas: #120d11;
+		--ui-surface: #1e161c;
+		--ui-surface-muted: #271d24;
+		--ui-scrollbar: rgba(204, 191, 198, 0.26);
+		--ui-glow-a: rgba(185, 79, 113, 0.18);
+		--ui-glow-b: rgba(86, 139, 105, 0.12);
+	}
+
 	html {
-		font-family: -apple-system, "Arimo", ui-sans-serif, system-ui, "Segoe UI", Roboto, Ubuntu,
-			Cantarell, "Noto Sans", sans-serif, "Helvetica Neue", Arial, "Apple Color Emoji",
-			"Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+		font-family: "Arimo", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+			"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", Roboto, Ubuntu,
+			Cantarell, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+			"Noto Color Emoji";
 		font-size: calc(16px * var(--font-size-scale, 1));
 		color-scheme: light;
+		text-rendering: optimizeLegibility;
 	}
 
 	html.dark {
@@ -16,18 +36,24 @@
 	}
 
 	body {
-		@apply bg-[#fbfaf9] text-gray-800 antialiased dark:bg-gray-950 dark:text-gray-100;
+		background-color: var(--ui-canvas);
+		@apply text-gray-800 antialiased dark:text-gray-100;
+		line-height: 1.6;
+	}
+
+	::selection {
+		@apply bg-rose-200/70 text-gray-900 dark:bg-rose-500/40 dark:text-white;
 	}
 
 	pre {
-		font-family: -apple-system, "Arimo", ui-sans-serif, system-ui, "Segoe UI", Roboto, Ubuntu,
-			Cantarell, "Noto Sans", sans-serif, "Helvetica Neue", Arial, "Apple Color Emoji",
+		font-family: "Arimo", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI",
+			"Microsoft YaHei", "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif, "Apple Color Emoji",
 			"Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 		white-space: pre-wrap;
 	}
 
 	:where(a, button, [role="button"], summary):focus-visible {
-		@apply outline-none ring-2 ring-gray-400 ring-offset-2 ring-offset-white dark:ring-gray-500 dark:ring-offset-gray-950;
+		@apply outline-none ring-2 ring-rose-300 ring-offset-2 ring-offset-white dark:ring-rose-400/70 dark:ring-offset-gray-950;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -43,12 +69,17 @@
 }
 
 @layer components {
-	.ui-app {
-		@apply min-h-screen bg-[#fbfaf9] text-gray-800 dark:bg-gray-950 dark:text-gray-100;
-	}
-
+	.ui-app,
 	.ui-page {
-		@apply min-h-screen w-full bg-[#fbfaf9] dark:bg-gray-950;
+		@apply min-h-screen text-gray-800 dark:text-gray-100;
+		background-color: var(--ui-canvas);
+		background-image: radial-gradient(
+				1100px 560px at 8% -10%,
+				var(--ui-glow-a),
+				transparent 62%
+			),
+			radial-gradient(900px 520px at 100% 0%, var(--ui-glow-b), transparent 58%);
+		background-repeat: no-repeat;
 	}
 
 	.ui-container {
@@ -56,43 +87,43 @@
 	}
 
 	.ui-card {
-		@apply rounded-lg border border-rose-100/80 bg-white shadow-sm shadow-rose-950/5 dark:border-gray-800 dark:bg-gray-900 dark:shadow-none;
+		@apply rounded-2xl border border-rose-100/70 bg-white/90 shadow-soft backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/90 dark:shadow-none;
 	}
 
 	.ui-card-muted {
-		@apply rounded-lg border border-gray-200/80 bg-gray-50/80 dark:border-gray-800 dark:bg-gray-900/70;
+		@apply rounded-xl border border-gray-200/70 bg-gray-50/70 dark:border-gray-800 dark:bg-gray-900/60;
 	}
 
 	.ui-field {
-		@apply w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-gray-200 focus:ring-0 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-gray-700 dark:focus:ring-0;
+		@apply w-full rounded-xl border border-gray-200/90 bg-white/90 px-3.5 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-rose-300 focus:ring-4 focus:ring-rose-100/70 dark:border-gray-700 dark:bg-gray-900/90 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-rose-500/50 dark:focus:ring-rose-500/10;
 	}
 
 	.ui-select {
-		@apply rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-gray-200 focus:ring-0 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:focus:border-gray-700 dark:focus:ring-0;
+		@apply rounded-xl border border-gray-200/90 bg-white/90 px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-rose-300 focus:ring-4 focus:ring-rose-100/70 dark:border-gray-700 dark:bg-gray-900/90 dark:text-gray-200 dark:focus:border-rose-500/50 dark:focus:ring-rose-500/10;
 	}
 
 	.ui-btn {
-		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
 	}
 
 	.ui-btn-primary {
-		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-rose-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-rose-500 dark:hover:bg-rose-400;
+		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-rose-900/15 transition hover:bg-rose-600 active:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:shadow-none dark:hover:bg-rose-400;
 	}
 
 	.ui-btn-secondary {
-		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-rose-300;
+		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-gray-200/90 bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900/90 dark:text-gray-200 dark:hover:border-gray-700 dark:hover:bg-gray-800 dark:hover:text-rose-300;
 	}
 
 	.ui-btn-ghost {
-		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-rose-300;
+		@apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-rose-300;
 	}
 
 	.ui-icon-btn {
-		@apply inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-gray-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-rose-300;
+		@apply inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-gray-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-rose-300;
 	}
 
 	.ui-chip {
-		@apply inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-600 transition dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300;
+		@apply inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-gray-200/80 bg-white/85 px-3 text-xs text-gray-600 transition hover:border-rose-200 hover:text-rose-700 dark:border-gray-700 dark:bg-gray-900/80 dark:text-gray-300 dark:hover:border-gray-600 dark:hover:text-rose-300;
 	}
 
 	.ui-section-label {
@@ -101,5 +132,114 @@
 
 	.ui-muted {
 		@apply text-gray-500 dark:text-gray-400;
+	}
+
+	.ui-composer-fade {
+		background: linear-gradient(to top, var(--ui-canvas) 55%, transparent);
+	}
+
+	/* 聊天回复的 Markdown 排版 */
+	.chat-assistant {
+		line-height: 1.8;
+	}
+
+	.chat-assistant > :first-child {
+		margin-top: 0;
+	}
+
+	.chat-assistant > :last-child {
+		margin-bottom: 0;
+	}
+
+	.chat-assistant p {
+		margin: 0.55em 0;
+	}
+
+	.chat-assistant h1,
+	.chat-assistant h2,
+	.chat-assistant h3,
+	.chat-assistant h4 {
+		@apply font-semibold text-gray-900 dark:text-gray-50;
+		margin: 1.1em 0 0.5em;
+		line-height: 1.4;
+	}
+
+	.chat-assistant h1 {
+		font-size: 1.3em;
+	}
+
+	.chat-assistant h2 {
+		font-size: 1.18em;
+	}
+
+	.chat-assistant h3 {
+		font-size: 1.06em;
+	}
+
+	.chat-assistant h4 {
+		font-size: 1em;
+	}
+
+	.chat-assistant ul,
+	.chat-assistant ol {
+		margin: 0.55em 0;
+		padding-left: 1.4em;
+	}
+
+	.chat-assistant ul {
+		list-style: disc;
+	}
+
+	.chat-assistant ol {
+		list-style: decimal;
+	}
+
+	.chat-assistant li {
+		margin: 0.3em 0;
+	}
+
+	.chat-assistant li::marker {
+		@apply text-rose-400;
+	}
+
+	.chat-assistant blockquote {
+		@apply border-rose-300 bg-rose-50/70 text-gray-600 dark:border-rose-700 dark:bg-rose-950/20 dark:text-gray-300;
+		margin: 0.8em 0;
+		border-left-width: 3px;
+		padding: 0.6em 0.9em;
+		border-radius: 0 0.75rem 0.75rem 0;
+	}
+
+	.chat-assistant a {
+		@apply text-rose-600 underline decoration-rose-300 underline-offset-2 hover:decoration-rose-500 dark:text-rose-300 dark:decoration-rose-700;
+	}
+
+	.chat-assistant code:not(pre code) {
+		@apply rounded-md bg-rose-50 px-1.5 py-0.5 text-[0.85em] text-rose-700 dark:bg-gray-800 dark:text-rose-200;
+	}
+
+	.chat-assistant pre {
+		@apply my-3 overflow-x-auto rounded-xl border border-gray-200/70 dark:border-gray-800;
+	}
+
+	.chat-assistant table {
+		@apply my-3 w-full border-collapse overflow-hidden rounded-xl text-sm;
+	}
+
+	.chat-assistant th,
+	.chat-assistant td {
+		@apply border border-gray-200/80 px-3 py-2 text-left dark:border-gray-700;
+	}
+
+	.chat-assistant th {
+		@apply bg-gray-50 font-medium dark:bg-gray-800;
+	}
+
+	.chat-assistant hr {
+		@apply my-4 border-gray-200 dark:border-gray-700;
+	}
+
+	.chat-assistant strong {
+		@apply font-semibold text-gray-900 dark:text-gray-50;
 	}
 }

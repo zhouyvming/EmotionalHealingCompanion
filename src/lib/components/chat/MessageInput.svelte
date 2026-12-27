@@ -170,7 +170,7 @@
 		{#if autoScroll === false && messages.length > 0}
 			<div class=" flex justify-center mb-4">
 				<button
-					class="border border-rose-100 bg-white p-2 rounded-full shadow-sm dark:border-gray-700 dark:bg-gray-900"
+					class="rounded-full border border-rose-100 bg-white p-2 shadow-soft transition hover:border-rose-200 dark:border-gray-700 dark:bg-gray-900 dark:shadow-none"
 					on:click={() => {
 						autoScroll = true;
 						window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
@@ -192,9 +192,9 @@
 			</div>
 		{/if}
 	</div>
-	<div class="bg-[#fbfaf9] dark:bg-gray-950">
-		<div class="max-w-4xl px-2.5 -mb-0.5 mx-auto inset-x-0">
-			<div class="bg-gradient-to-t from-[#fbfaf9] from-40% pb-2 dark:from-gray-950">
+	<div class="ui-composer-fade">
+		<div class="mx-auto inset-x-0 -mb-0.5 max-w-3xl px-2.5">
+			<div class="pb-2">
 				<!-- 上传文件预览 -->
 				{#if uploadingFiles.length > 0}
 					<div class="flex flex-wrap gap-2 mb-2">
@@ -204,11 +204,11 @@
 									<img
 										src={file.data}
 										alt={file.name}
-										class="h-16 w-16 object-cover rounded-lg border border-gray-200 dark:border-gray-600"
+										class="h-16 w-16 rounded-xl border border-gray-200/70 object-cover dark:border-gray-600"
 									/>
 								{:else}
 									<div
-										class="h-16 flex flex-col justify-center px-3 bg-white dark:bg-gray-900 rounded-lg border border-rose-100 dark:border-gray-700"
+										class="flex h-16 flex-col justify-center rounded-xl border border-rose-100 bg-white px-3 dark:border-gray-700 dark:bg-gray-900"
 									>
 										<span class="text-xs text-gray-500 truncate max-w-[100px]">{file.name}</span>
 										{#if file.parseStatus === "pending"}
@@ -232,7 +232,7 @@
 				{/if}
 
 				<form
-					class="relative flex w-full flex-col rounded-lg border border-gray-200 bg-white shadow-sm shadow-gray-950/5 transition-colors dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:shadow-none"
+					class="relative flex w-full flex-col rounded-2xl border border-gray-200/80 bg-white/95 shadow-soft transition-colors focus-within:border-rose-300 focus-within:ring-4 focus-within:ring-rose-100/60 dark:border-gray-700 dark:bg-gray-900/95 dark:text-gray-100 dark:shadow-none dark:focus-within:border-rose-500/50 dark:focus-within:ring-rose-500/10"
 					on:submit|preventDefault={doSubmit}
 					on:dragover={handleDragOver}
 					on:drop={handleDrop}
@@ -273,8 +273,8 @@
 
 						<textarea
 							id="chat-textarea"
-							class="w-full resize-none rounded-lg bg-transparent px-2 py-3 pl-2 text-gray-900 outline-none focus:ring-0 dark:text-gray-100"
-							placeholder="发送消息"
+							class="w-full resize-none rounded-xl bg-transparent px-2 py-3 pl-2 text-[0.9375rem] leading-relaxed text-gray-900 outline-none placeholder-gray-400 focus:ring-0 dark:text-gray-100 dark:placeholder-gray-500"
+							placeholder="说点什么…"
 							bind:value={prompt}
 							on:keydown={(e) => {
 								if (e.isComposing || e.keyCode === 229) return;
@@ -298,23 +298,27 @@
 						<div class="mr-2 flex flex-shrink-0 flex-nowrap items-center justify-end gap-1">
 							{#if messages.length === 0}
 								<div
-									class="flex flex-shrink-0 items-center overflow-hidden rounded-lg border border-gray-200 text-xs dark:border-gray-600"
+									class="flex flex-shrink-0 items-center rounded-full bg-gray-100/90 p-0.5 text-xs dark:bg-gray-800"
 									title="切换聊天模式"
+									role="group"
+									aria-label="切换聊天模式"
 								>
 									<button
 										type="button"
-										class="h-8 w-11 whitespace-nowrap transition {agentMode
-											? 'text-gray-500 dark:text-gray-400'
-											: 'bg-rose-500 text-white'}"
+										class="h-7 rounded-full px-3 whitespace-nowrap transition {agentMode
+											? 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+											: 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-700 dark:text-rose-200 dark:ring-0'}"
+										aria-pressed={!agentMode}
 										on:click={() => (agentMode = false)}
 									>
 										聊天
 									</button>
 									<button
 										type="button"
-										class="h-8 w-12 whitespace-nowrap transition {agentMode
-											? 'bg-rose-500 text-white'
-											: 'text-gray-500 dark:text-gray-400'}"
+										class="h-7 rounded-full px-3 whitespace-nowrap transition {agentMode
+											? 'bg-white text-rose-700 shadow-sm ring-1 ring-rose-100 dark:bg-gray-700 dark:text-rose-200 dark:ring-0'
+											: 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
+										aria-pressed={agentMode}
 										on:click={() => (agentMode = true)}
 									>
 										Agent
@@ -326,7 +330,7 @@
 							<!-- 语音输入按钮 -->
 							<button
 								type="button"
-								class="p-1.5 rounded-lg transition {recording
+								class="rounded-xl p-1.5 transition {recording
 									? 'text-red-500 bg-red-100 dark:bg-red-900/30'
 									: 'text-gray-400 hover:text-rose-500 dark:hover:text-rose-400'}"
 								on:click={toggleVoice}
@@ -350,8 +354,8 @@
 							{#if messages.length == 0 || messages.at(-1)?.done == true}
 								<button
 									class="{prompt !== '' || uploadingFiles.length > 0
-										? 'bg-rose-500 text-white hover:bg-rose-600 dark:hover:bg-rose-400 '
-										: 'text-gray-400 bg-gray-100 dark:text-gray-600 dark:bg-gray-700'} flex h-8 w-8 items-center justify-center rounded-lg transition"
+										? 'bg-rose-500 text-white shadow-sm hover:bg-rose-600 dark:hover:bg-rose-400'
+										: 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-600'} flex h-9 w-9 items-center justify-center rounded-full transition"
 									type="submit"
 									disabled={prompt.trim() === "" && uploadingFiles.length === 0}
 								>
@@ -370,7 +374,7 @@
 								</button>
 							{:else}
 								<button
-									class="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-gray-800 transition hover:bg-rose-50 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
+									class="flex h-9 w-9 items-center justify-center rounded-full bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:bg-gray-800 dark:text-rose-300 dark:hover:bg-gray-700"
 									type="button"
 									on:click={stopResponse}
 								>
